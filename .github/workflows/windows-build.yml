@@ -1,0 +1,133 @@
+name: Windows Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "core/**"
+      - "desktop-ui/**"
+      - "packaging/windows/**"
+      - ".github/workflows/windows-build.yml"
+  pull_request:
+    paths:
+      - "core/**"
+      - "desktop-ui/**"
+      - "packaging/windows/**"
+      - ".github/workflows/windows-build.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: windows-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build-installer:
+    name: Build & Smoke-Test Windows NSIS Installer
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            core
+            desktop-ui/src-tauri
+
+      - name: Build release Windows binaries
+        working-directory: core
+        shell: pwsh
+        env:
+          GBRIDGE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GBRIDGE_GOOGLE_DESKTOP_CLIENT_ID || secrets.GBRIDGE_GOOGLE_DESKTOP_CLIENT_ID }}
+          GBRIDGE_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GBRIDGE_GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: |
+          cargo build --release --locked --bin gbridge --bin gbridge-daemon
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop-ui/package-lock.json
+
+      - name: Build Desktop UI bundle & native Tauri desktop app
+        shell: pwsh
+        env:
+          GBRIDGE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GBRIDGE_GOOGLE_DESKTOP_CLIENT_ID || secrets.GBRIDGE_GOOGLE_DESKTOP_CLIENT_ID }}
+          GBRIDGE_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GBRIDGE_GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: |
+          Push-Location desktop-ui
+          npm ci --ignore-scripts
+          npm run build
+          Pop-Location
+          Push-Location desktop-ui\src-tauri
+          cargo build --release
+          Pop-Location
+
+      - name: Stage Windows installer payload (with SHA-256 verified WinFsp) & compile gbridge-Setup.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stage = "dist\windows-stage"
+          New-Item -ItemType Directory -Force -Path "$stage\runtime" | Out-Null
+          Copy-Item "desktop-ui\src-tauri\target\release\gbridge-desktop.exe" "$stage\gbridge-desktop.exe"
+          Copy-Item "core\target\release\gbridge.exe" "$stage\gbridge.exe"
+          Copy-Item "core\target\release\gbridge-daemon.exe" "$stage\gbridge-daemon.exe"
+
+          $winfspMsi = "$stage\runtime\winfsp.msi"
+          Invoke-WebRequest -Uri "https://github.com/winfsp/winfsp/releases/download/v2.2/winfsp-2.2.26323.msi" -OutFile $winfspMsi
+          $winfspHash = (Get-FileHash -Algorithm SHA256 $winfspMsi).Hash.ToLowerInvariant()
+          if ($winfspHash -ne "36ce01f9eedbbe6842b7fb4bedc79d7d4f71983e8aceb6877b46a07b331c7e19") {
+            throw "WinFsp MSI SHA-256 mismatch: $winfspHash"
+          }
+
+          $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) {
+            choco install nsis -y --no-progress
+          }
+          & $makensis /DPRODUCT_VERSION=6.4.0 packaging\windows\gbridge-Setup.nsi
+          if (-not (Test-Path "dist\gbridge-Setup.exe")) {
+            throw "gbridge-Setup.exe was not generated"
+          }
+          & .\packaging\windows\build-msix.ps1 -Version "6.4.0.0" -DesktopExePath "..\..\desktop-ui\src-tauri\target\release\gbridge-desktop.exe" -OutMsix "..\..\dist\gbridge-Store.msix"
+
+      - name: Smoke-test silent install, bundled runtime verification, --selftest, and clean uninstall
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP "gbridge-smoke"
+          Start-Process -FilePath ".\dist\gbridge-Setup.exe" -ArgumentList "/S", "/D=$installDir" -Wait
+          $gui = Join-Path $installDir "gbridge-desktop.exe"
+          $cli = Join-Path $installDir "gbridge.exe"
+          $winfsp = Join-Path $installDir "runtime\winfsp.msi"
+          foreach ($req in @($gui, $cli, $winfsp)) {
+            if (-not (Test-Path $req)) {
+              throw "Missing expected installed file: $req"
+            }
+          }
+          & $cli --selftest
+          $uninst = Join-Path $installDir "Uninstall.exe"
+          Start-Process -FilePath $uninst -ArgumentList "/S" -Wait
+          Start-Sleep -Seconds 2
+          if (Test-Path $gui) {
+            throw "gbridge-desktop.exe still present after silent uninstall"
+          }
+
+      - name: Upload gbridge-Setup.exe artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gbridge-windows-installer
+          path: dist/gbridge-Setup.exe
+          retention-days: 14

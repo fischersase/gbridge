@@ -1,0 +1,34 @@
+[package]
+name = "gbridge-daemon"
+description = "Core background daemon, authenticated local IPC server, and live diagnostics for gbridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+gbridge-clip.workspace = true
+gbridge-crypto.workspace = true
+gbridge-hub.workspace = true
+gbridge-proto.workspace = true
+gbridge-qshare.workspace = true
+gbridge-stream.workspace = true
+gbridge-vfs.workspace = true
+ring.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+gbridge-vfs-win.workspace = true
+gbridge-vfs-cfapi.workspace = true
+
+[dev-dependencies]
+tempfile = "3.20"

@@ -1,0 +1,23 @@
+[package]
+name = "gbridge-clip"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Universal Clipboard sync engine with SHA-256 loop suppression, sensitive-content guards, and lazy QUIC image streaming"
+
+[lints]
+workspace = true
+
+[dependencies]
+gbridge-proto = { workspace = true }
+quinn = { workspace = true }
+ring = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+gbridge-crypto = { workspace = true }
+gbridge-transport = { workspace = true }

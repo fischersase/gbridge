@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Side hardware buttons (Power + Volume Rocker) -->
+    <path
+        android:fillColor="#DCE4F4"
+        android:pathData="M67.2,43h1.6c0.55,0 1,0.45 1,1v3.4c0,0.55 -0.45,1 -1,1h-1.6z
+                          M67.2,50.8h1.6c0.55,0 1,0.45 1,1v6.2c0,0.55 -0.45,1 -1,1h-1.6z" />
+    <!-- Sleek Google Pixel Smartphone outer metallic bezel -->
+    <path
+        android:fillColor="#F4F7FD"
+        android:pathData="M45.5,27h17c3.04,0 5.5,2.46 5.5,5.5v43c0,3.04 -2.46,5.5 -5.5,5.5h-17c-3.04,0 -5.5,-2.46 -5.5,-5.5v-43c0,-3.04 2.46,-5.5 5.5,-5.5z" />
+    <!-- Illuminated Aurora OLED screen -->
+    <path android:pathData="M46.2,29.5h15.6c2.04,0 3.7,1.66 3.7,3.7v41.6c0,2.04 -1.66,3.7 -3.7,3.7h-15.6c-2.04,0 -3.7,-1.66 -3.7,-3.7v-41.6c0,-2.04 1.66,-3.7 3.7,-3.7z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startColor="#9CC0FB"
+                android:centerColor="#4F8DF5"
+                android:endColor="#20407C"
+                android:type="linear"
+                android:startX="43"
+                android:startY="29"
+                android:endX="65"
+                android:endY="79" />
+        </aapt:attr>
+    </path>
+    <!-- Front camera punch-hole dot -->
+    <path
+        android:fillColor="#111520"
+        android:pathData="M54,33.2m-1.15,0a1.15,1.15 0,1 1,2.3 0a1.15,1.15 0,1 1,-2.3 0" />
+    <!-- Top floating lockscreen pill + notification card -->
+    <path
+        android:fillColor="#EBF2FE"
+        android:pathData="M50.5,39.5h10c0.83,0 1.5,0.67 1.5,1.5s-0.67,1.5 -1.5,1.5h-10c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5z" />
+    <path
+        android:fillColor="#7AEBF2FE"
+        android:pathData="M47.8,44.8h12.4c1.1,0 2,0.9 2,2v0.6c0,1.1 -0.9,2 -2,2h-12.4c-1.1,0 -2,-0.9 -2,-2v-0.6c0,-1.1 0.9,-2 2,-2z" />
+    <!-- Bottom Android gesture home bar -->
+    <path
+        android:fillColor="#F4F7FD"
+        android:pathData="M49.5,74.4h9c0.44,0 0.8,0.36 0.8,0.8s-0.36,0.8 -0.8,0.8h-9c-0.44,0 -0.8,-0.36 -0.8,-0.8s0.36,-0.8 0.8,-0.8z" />
+</vector>

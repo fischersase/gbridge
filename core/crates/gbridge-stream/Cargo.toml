@@ -1,0 +1,23 @@
+[package]
+name = "gbridge-stream"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Cast My Apps multi-window virtual display engine, app catalog, input/audio routing, FLAG_SECURE handling, and pinned scrcpy-server launcher"
+
+[lints]
+workspace = true
+
+[dependencies]
+gbridge-proto = { workspace = true }
+quinn = { workspace = true }
+ring = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+gbridge-crypto = { workspace = true }
+gbridge-transport = { workspace = true }

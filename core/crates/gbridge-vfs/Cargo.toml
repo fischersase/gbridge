@@ -1,0 +1,26 @@
+[package]
+name = "gbridge-vfs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Cross-platform Virtual Drive engine, LRU cache, prefetch, strict path sandbox, and QUIC VFS RPC"
+
+[lints]
+workspace = true
+
+[dependencies]
+gbridge-proto = { workspace = true }
+lru = { workspace = true }
+quinn = { workspace = true }
+tokio = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+fuser = "0.19"
+
+[dev-dependencies]
+gbridge-crypto = { workspace = true }
+gbridge-transport = { workspace = true }
+tempfile = "3.20"

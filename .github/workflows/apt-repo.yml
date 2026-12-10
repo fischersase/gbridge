@@ -1,0 +1,70 @@
+name: APT Repository Metadata
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "packaging/linux/**"
+      - ".github/workflows/apt-repo.yml"
+
+permissions: {}
+
+concurrency:
+  group: apt-repo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generate-apt-metadata:
+    name: Generate APT Repo Metadata (30-day Valid-Until)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core
+
+      - name: Build .deb and generate APT Packages/Release metadata
+        run: |
+          set -euo pipefail
+          (cd core && cargo build --release --locked --bin gbridge --bin gbridge-daemon)
+          chmod +x packaging/linux/build-deb.sh
+          ./packaging/linux/build-deb.sh 0.1.0 amd64 core/target/release dist
+
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends dpkg-dev apt-utils
+
+          mkdir -p apt-repo/pool/main/g/gbridge apt-repo/dists/stable/main/binary-amd64
+          cp dist/gbridge_0.1.0_amd64.deb apt-repo/pool/main/g/gbridge/
+          (cd apt-repo && dpkg-scanpackages --multiversion pool/ > dists/stable/main/binary-amd64/Packages)
+          gzip -9c apt-repo/dists/stable/main/binary-amd64/Packages > apt-repo/dists/stable/main/binary-amd64/Packages.gz
+
+          VALID_UNTIL="$(date -u -d '+30 days' '+%a, %d %b %Y %H:%M:%S UTC')"
+          apt-ftparchive \
+            -o "APT::FTPArchive::Release::Origin=gbridge" \
+            -o "APT::FTPArchive::Release::Label=gbridge" \
+            -o "APT::FTPArchive::Release::Suite=stable" \
+            -o "APT::FTPArchive::Release::Codename=stable" \
+            -o "APT::FTPArchive::Release::Architectures=amd64" \
+            -o "APT::FTPArchive::Release::Components=main" \
+            release apt-repo/dists/stable > apt-repo/dists/stable/Release.tmp
+          awk -v vu="Valid-Until: ${VALID_UNTIL}" '
+            /^Date:/ { print; print vu; next }
+            { print }
+          ' apt-repo/dists/stable/Release.tmp > apt-repo/dists/stable/Release
+          rm -f apt-repo/dists/stable/Release.tmp
+
+          grep -q "Valid-Until:" apt-repo/dists/stable/Release
+          grep -q "Package: gbridge" apt-repo/dists/stable/main/binary-amd64/Packages

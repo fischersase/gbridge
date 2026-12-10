@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Datenschutzerklärung / Privacy Policy — gbridge</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #12151c;
+        --card: #1c212c;
+        --text: #eef2f9;
+        --muted: #9ea6b5;
+        --accent: #8ab4f8;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.65;
+      }
+      main {
+        max-width: 820px;
+        margin: 0 auto;
+        padding: 48px 24px;
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 20px;
+        padding: 28px;
+        margin-bottom: 24px;
+      }
+      a {
+        color: var(--accent);
+      }
+      .muted {
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p><a href="./index.html">← gbridge Startseite</a></p>
+      <h1>Datenschutzerklärung / Privacy Policy — gbridge</h1>
+      <p class="muted">Stand / Effective Date: 2026-12-08 (Version 5.0.0)</p>
+
+      <section class="card">
+        <h2>Deutsch — Datenschutzerklärung</h2>
+        <p>
+          <strong>100 % lokal, Ende-zu-Ende-verschlüsselt, keine Cloud:</strong>
+          <code>gbridge</code> verbindet dein Android-Smartphone ausschließlich direkt in deinem
+          eigenen lokalen Netzwerk (WLAN / USB) mit deinem eigenen PC (Windows 11 / Linux). Es gibt
+          keine Backend-Server, keine Telemetrie, kein Tracking und keine Werbe-SDKs. Alle
+          Verbindungen sind mit gegenseitig gepinnten <code>Ed25519</code>-Schlüsseln, ephemerem
+          <code>X25519</code>-Schlüsselaustausch und <code>AES-256-GCM</code> verschlüsselt.
+        </p>
+        <ul>
+          <li>
+            <strong>0-Klick Einzelfenster-App-Steuerung (AccessibilityService):</strong> Wird erst
+            nach aktiver Zustimmung zum Prominent-Disclosure-Dialog und Einschalten in den
+            Android-Einstellungen aktiv und ausschließlich verwendet, solange eine App aktiv auf dem
+            gekoppelten PC geöffnet ist, um isoliert nur dieses einzelne App-Fenster
+            (<code>takeScreenshotOfWindow</code>) verschlüsselt an den eigenen PC zu übertragen, das
+            physische OLED-Display lokal schwarz abzudunkeln (und beim Schließen sofort zu beenden)
+            sowie eigene Maus- und Tastatureingaben des Nutzers auszuführen. Es werden niemals Daten
+            aufgezeichnet oder an externe Server gesendet.
+          </li>
+          <li>
+            <strong>Dateizugriff (Storage Access Framework):</strong> Gewährt dem gekoppelten PC
+            ausschließlich Zugriff auf den vom Nutzer aktiv ausgewählten Ordner.
+          </li>
+          <li>
+            <strong>Zwischenablage:</strong> Synchronisiert kopierte Inhalte lokal zwischen den
+            eigenen Geräten; als sensibel markierte Passwörter werden automatisch unterdrückt.
+          </li>
+          <li>
+            <strong>Google-Anmeldung (OpenID Connect):</strong> Dient ausschließlich der lokalen
+            kryptografischen Prüfung (<code>openid email profile</code>), ob auf Smartphone und PC
+            dasselbe Konto angemeldet ist, für automatisches Koppeln im eigenen WLAN. Tokens
+            verlassen niemals die eigenen Geräte.
+          </li>
+        </ul>
+        <p>
+          <strong>Löschung &amp; Kontakt:</strong> Mit Klick auf „Trennen &amp; Abmelden“ oder
+          Deinstallation werden sämtliche lokalen Geräteschlüssel sofort gelöscht. Verantwortlich:
+          Sebastian Fischer (<a href="https://github.com/fischersase/gbridge">GitHub Repository</a>).
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>English — Privacy Policy</h2>
+        <p>
+          <strong>100% Local, End-to-End Encrypted, Zero Cloud:</strong>
+          <code>gbridge</code> connects your Android smartphone directly to your own computer over
+          your local network using mutual <code>Ed25519</code> identity pinning, ephemeral
+          <code>X25519</code> ECDH, and <code>AES-256-GCM</code>. We operate zero servers, zero
+          analytics, and zero ad SDKs.
+        </p>
+        <ul>
+          <li>
+            <strong>0-Click Single-Window Control (AccessibilityService API):</strong> Enabled only
+            after explicit Prominent Disclosure consent and active strictly while an app is open on
+            your paired PC to capture only that single app window
+            (<code>takeScreenshotOfWindow</code>), dim the physical OLED screen locally during
+            active PC use, and execute your own mouse/keyboard input. No screen data is ever
+            recorded or transmitted externally.
+          </li>
+          <li>
+            <strong>Folder Sharing &amp; Clipboard:</strong> Scoped strictly to your selected SAF
+            folder and local clipboard (sensitive password items are suppressed automatically).
+          </li>
+          <li>
+            <strong>Google Sign-In (OIDC):</strong> Used solely for local cryptographic verification
+            so your own PC and phone pair automatically on local Wi-Fi.
+          </li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

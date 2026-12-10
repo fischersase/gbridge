@@ -1,0 +1,24 @@
+[package]
+name = "gbridge-cli"
+description = "Command-line interface for gbridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "gbridge"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+gbridge-daemon.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile = "3.20"

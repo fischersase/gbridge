@@ -1,0 +1,77 @@
+name: Linux Package
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "core/**"
+      - "packaging/linux/**"
+      - ".github/workflows/linux-package.yml"
+  pull_request:
+    paths:
+      - "core/**"
+      - "packaging/linux/**"
+      - ".github/workflows/linux-package.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: linux-package-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build-deb:
+    name: Build & Verify Linux .deb Package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core
+
+      - name: Build release Linux binaries
+        working-directory: core
+        run: cargo build --release --locked --bin gbridge --bin gbridge-daemon
+
+      - name: Build .deb package and AppDir
+        run: |
+          chmod +x packaging/linux/build-deb.sh packaging/linux/build-appimage.sh
+          ./packaging/linux/build-deb.sh 0.1.0 amd64 core/target/release dist
+          ./packaging/linux/build-appimage.sh 0.1.0 core/target/release dist
+
+      - name: Verify .deb structure and metadata
+        run: |
+          dpkg-deb --info dist/gbridge_0.1.0_amd64.deb
+          dpkg-deb --contents dist/gbridge_0.1.0_amd64.deb
+
+      - name: Smoke-test .deb install, --selftest, and purge in clean Ubuntu 24.04
+        run: |
+          docker run --rm -v "${PWD}/dist:/dist:ro" ubuntu:24.04 bash -euo pipefail -c '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /dist/gbridge_0.1.0_amd64.deb
+            gbridge --selftest
+            gbridge-daemon --selftest
+            dpkg --purge gbridge
+            test ! -e /usr/bin/gbridge
+          '
+
+      - name: Upload Linux .deb artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gbridge-linux-deb
+          path: dist/gbridge_0.1.0_amd64.deb
+          retention-days: 14

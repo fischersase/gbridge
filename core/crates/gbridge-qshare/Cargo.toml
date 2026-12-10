@@ -1,0 +1,16 @@
+[package]
+name = "gbridge-qshare"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Clean-room Quick Share interop (UKEY2/AES-256-GCM, Windows coexistence), Continue On task handoff, and seamless USB Auto-Boost"
+
+[lints]
+workspace = true
+
+[dependencies]
+ring = { workspace = true }
+serde = { workspace = true }

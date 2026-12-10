@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/fischersase/gbridge/security/advisories/new
+    about: Please never report security issues publicly; use GitHub Security Advisories.

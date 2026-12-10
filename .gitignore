@@ -1,0 +1,55 @@
+# OS & Editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Rust
+/core/target/
+**/target/
+**/*.rs.bk
+
+# Node / Tauri UI
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+desktop-ui/src-tauri/gen/
+
+# Android / Gradle
+android/.gradle/
+android/local.properties
+android/**/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.jks
+*.keystore
+*.p12
+
+# Packaging & Release artifacts
+*.exe
+*.msi
+*.msix
+*.deb
+*.AppImage
+SHA256SUMS
+
+# Secrets, keys & local logs (never commit!)
+*.pem
+*.key
+*.asc.secret
+.env
+.env.*
+!.env.example
+*.log
+diagnostics-*.zip
+.feedback-uploads/
+platform/**/.feedback-uploads/

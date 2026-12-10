@@ -1,0 +1,27 @@
+[package]
+name = "gbridge-vfs-cfapi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Driverless Windows 11 Cloud Files API (cfapi.dll) and Explorer Sidebar Sync Root adapter for gbridge-vfs (Microsoft Store MSIX ready, zero UAC, zero kernel drivers)"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+
+[dependencies]
+gbridge-proto = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+gbridge-vfs = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+tempfile = "3.20"

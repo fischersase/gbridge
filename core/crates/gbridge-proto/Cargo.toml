@@ -1,0 +1,20 @@
+[package]
+name = "gbridge-proto"
+description = "Generated Protobuf wire protocol bindings, framing, and version negotiation for gbridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+prost.workspace = true
+serde.workspace = true
+
+[build-dependencies]
+prost-build.workspace = true
+protox.workspace = true

@@ -1,0 +1,47 @@
+name: Feature / Engineering task
+description: Propose a feature, ADR, or milestone task following our Definition of Ready
+title: "feat: "
+labels: ["enhancement", "needs-refinement"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: 1–2 sentences describing what changes for the user or project and why.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context, Requirements & ADRs
+      description: Link relevant requirement IDs (FR-*, NFR-*, N-*) and ADRs.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope & Out of Scope
+      placeholder: |
+        In scope:
+        - ...
+
+        Out of scope:
+        - ...
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria (numbered & verifiable)
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: test_approach
+    attributes:
+      label: Test approach & platforms
+      description: Specify unit, contract, fuzz, AVD, HIL, or packaging checks across Windows / Linux / Android.
+    validations:
+      required: true

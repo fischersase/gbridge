@@ -1,0 +1,27 @@
+[package]
+name = "gbridge-vfs-win"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Minimal MIT-licensed dynamic FFI adapter binding WinFsp (winfsp-x64.dll) to gbridge-vfs under WinFsp's FLOSS License Exception"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+
+[dependencies]
+gbridge-proto = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+gbridge-vfs = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
+tempfile = "3.20"

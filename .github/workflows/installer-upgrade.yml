@@ -1,0 +1,78 @@
+name: Installer Upgrade Smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "packaging/windows/**"
+      - ".github/workflows/installer-upgrade.yml"
+
+permissions: {}
+
+concurrency:
+  group: installer-upgrade-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-upgrade-smoke:
+    name: Windows NSIS Install -> Upgrade -> Uninstall Smoke
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core
+
+      - name: Build Windows binaries
+        working-directory: core
+        shell: pwsh
+        run: cargo build --release --locked --bin gbridge --bin gbridge-daemon
+
+      - name: Stage binaries and build v1.0.0 + v1.0.1 NSIS installers
+        shell: pwsh
+        run: |
+          $stage = "dist\windows-stage"
+          New-Item -ItemType Directory -Force -Path "$stage\runtime" | Out-Null
+          Set-Content -Path "$stage\runtime\README.txt" -Value "runtime placeholder"
+          Copy-Item "core\target\release\gbridge.exe" "$stage\gbridge-desktop.exe"
+          Copy-Item "core\target\release\gbridge.exe" "$stage\gbridge.exe"
+          Copy-Item "core\target\release\gbridge-daemon.exe" "$stage\gbridge-daemon.exe"
+          $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) {
+            choco install nsis -y --no-progress
+          }
+          & $makensis /DPRODUCT_VERSION=1.0.0 /DOUT_FILE=..\..\dist\gbridge-Setup-1.0.0.exe packaging\windows\gbridge-Setup.nsi
+          & $makensis /DPRODUCT_VERSION=1.0.1 /DOUT_FILE=..\..\dist\gbridge-Setup-1.0.1.exe packaging\windows\gbridge-Setup.nsi
+
+      - name: Verify silent install -> in-place upgrade -> selftest -> clean uninstall
+        shell: pwsh
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP "gbridge-upgrade-smoke"
+          Start-Process -FilePath ".\dist\gbridge-Setup-1.0.0.exe" -ArgumentList "/S", "/D=$installDir" -Wait
+          & (Join-Path $installDir "gbridge.exe") --selftest
+
+          Start-Process -FilePath ".\dist\gbridge-Setup-1.0.1.exe" -ArgumentList "/S", "/D=$installDir" -Wait
+          & (Join-Path $installDir "gbridge.exe") --selftest
+          $reg = Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\gbridge"
+          if ($reg.DisplayVersion -ne "1.0.1") {
+            throw "Expected DisplayVersion 1.0.1 after upgrade, got $($reg.DisplayVersion)"
+          }
+
+          Start-Process -FilePath (Join-Path $installDir "Uninstall.exe") -ArgumentList "/S" -Wait
+          Start-Sleep -Seconds 2
+          if (Test-Path (Join-Path $installDir "gbridge-desktop.exe")) {
+            throw "Leftover gbridge-desktop.exe after uninstall"
+          }

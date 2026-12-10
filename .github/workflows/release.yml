@@ -1,0 +1,228 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version label (e.g. 1.0.0)"
+        required: true
+        default: "0.1.0"
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: Release Windows Installer (gbridge-Setup.exe)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Build Windows release binaries, Desktop UI, and native Tauri app
+        shell: pwsh
+        env:
+          GBRIDGE_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.GBRIDGE_GOOGLE_DESKTOP_CLIENT_ID || secrets.GBRIDGE_GOOGLE_DESKTOP_CLIENT_ID }}
+          GBRIDGE_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GBRIDGE_GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: |
+          Push-Location core
+          cargo build --release --locked --bin gbridge --bin gbridge-daemon
+          Pop-Location
+          Push-Location desktop-ui
+          npm ci --ignore-scripts
+          npm run build
+          Pop-Location
+          Push-Location desktop-ui\src-tauri
+          cargo build --release
+          Pop-Location
+
+      - name: Compile gbridge-Setup.exe
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = if ($env:INPUT_VERSION) { $env:INPUT_VERSION } else { $env:REF_NAME.TrimStart("v") }
+          $stage = "dist\windows-stage"
+          New-Item -ItemType Directory -Force -Path "$stage\runtime" | Out-Null
+          Copy-Item "desktop-ui\src-tauri\target\release\gbridge-desktop.exe" "$stage\gbridge-desktop.exe"
+          Copy-Item "core\target\release\gbridge.exe" "$stage\gbridge.exe"
+          Copy-Item "core\target\release\gbridge-daemon.exe" "$stage\gbridge-daemon.exe"
+
+          $winfspMsi = "$stage\runtime\winfsp.msi"
+          Invoke-WebRequest -Uri "https://github.com/winfsp/winfsp/releases/download/v2.2/winfsp-2.2.26323.msi" -OutFile $winfspMsi
+          $winfspHash = (Get-FileHash -Algorithm SHA256 $winfspMsi).Hash.ToLowerInvariant()
+          if ($winfspHash -ne "36ce01f9eedbbe6842b7fb4bedc79d7d4f71983e8aceb6877b46a07b331c7e19") {
+            throw "WinFsp MSI SHA-256 mismatch: $winfspHash"
+          }
+
+          $makensis = "C:\Program Files (x86)\NSIS\makensis.exe"
+          if (-not (Test-Path $makensis)) {
+            choco install nsis -y --no-progress
+          }
+          & $makensis "/DPRODUCT_VERSION=$ver" packaging\windows\gbridge-Setup.nsi
+          & .\packaging\windows\build-msix.ps1 -Version "$ver.0" -DesktopExePath "..\..\desktop-ui\src-tauri\target\release\gbridge-desktop.exe" -OutMsix "..\..\dist\gbridge-Store.msix"
+
+      - name: Upload Windows installer & Microsoft Store MSIX artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows
+          path: |
+            dist/gbridge-Setup.exe
+            dist/gbridge-Store.msix
+
+  build-linux:
+    name: Release Linux Package (.deb)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+
+      - name: Build release Linux binaries and .deb
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          VER="${INPUT_VERSION:-${REF_NAME#v}}"
+          (cd core && cargo build --release --locked --bin gbridge --bin gbridge-daemon)
+          chmod +x packaging/linux/build-deb.sh
+          ./packaging/linux/build-deb.sh "${VER}" amd64 core/target/release dist
+
+      - name: Upload Linux .deb artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux
+          path: dist/gbridge_*_amd64.deb
+
+  build-android:
+    name: Release Android Companion APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: "8.13"
+          cache-disabled: true
+
+      - name: Assemble signed Google Play Store AAB and Direct Companion APK
+        working-directory: android
+        env:
+          GBRIDGE_UPLOAD_KEYSTORE_BASE64: ${{ secrets.GBRIDGE_UPLOAD_KEYSTORE_BASE64 }}
+          GBRIDGE_UPLOAD_STORE_PASSWORD: ${{ secrets.GBRIDGE_UPLOAD_STORE_PASSWORD }}
+          GBRIDGE_UPLOAD_KEY_ALIAS: ${{ secrets.GBRIDGE_UPLOAD_KEY_ALIAS }}
+          GBRIDGE_UPLOAD_KEY_PASSWORD: ${{ secrets.GBRIDGE_UPLOAD_KEY_PASSWORD }}
+          GBRIDGE_GOOGLE_WEB_CLIENT_ID: ${{ vars.GBRIDGE_GOOGLE_WEB_CLIENT_ID || secrets.GBRIDGE_GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p ../dist
+          if [[ -n "${GBRIDGE_UPLOAD_KEYSTORE_BASE64:-}" ]]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/gbridge-upload.jks"
+            printf '%s' "${GBRIDGE_UPLOAD_KEYSTORE_BASE64}" | base64 -d > "${KEYSTORE_FILE}"
+            chmod 600 "${KEYSTORE_FILE}"
+            export GBRIDGE_UPLOAD_KEYSTORE_PATH="${KEYSTORE_FILE}"
+            gradle --no-daemon testPlayDebugUnitTest testFullDebugUnitTest bundlePlayRelease assembleFullRelease
+            cp app/build/outputs/apk/full/release/app-full-release.apk ../dist/gbridge-companion.apk
+            rm -f "${KEYSTORE_FILE}"
+          else
+            gradle --no-daemon testPlayDebugUnitTest testFullDebugUnitTest bundlePlayRelease assembleFullDebug
+            cp app/build/outputs/apk/full/debug/app-full-debug.apk ../dist/gbridge-companion.apk
+          fi
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab ../dist/gbridge-play-release.aab
+
+      - name: Upload Android Play AAB & APK artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-android
+          path: |
+            dist/gbridge-play-release.aab
+            dist/gbridge-companion.apk
+
+  publish-release:
+    name: Generate SHA256SUMS, Attest Provenance & Publish Release
+    needs: [build-windows, build-linux, build-android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate and verify SHA256SUMS
+        working-directory: release-assets
+        run: |
+          set -euo pipefail
+          sha256sum -- * > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Attest build provenance (public repositories only)
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: "release-assets/*"
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          gh release create "${TAG_NAME}" release-assets/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "gbridge ${TAG_NAME}" \
+            --generate-notes

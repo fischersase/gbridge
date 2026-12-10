@@ -1,0 +1,38 @@
+# Stakeholder analysis
+
+Status: draft for review · Owner: maintainer · Last updated: 2026-11-26
+
+This document identifies everyone who uses, builds, distributes, or is affected by `gbridge`. Needs derived from these personas are tracked in [needs.md](needs.md) and traced into [system-requirements.md](../requirements/system-requirements.md).
+
+## End-user personas
+
+| ID | Persona | Context | Wants | Frustrated by | Implications for `gbridge` |
+|---|---|---|---|---|---|
+| P1 | **Lukas, Windows Laptop + Google Pixel Daily Driver** | Windows 11 laptop (work/personal), Google Pixel 9/10/11 (Android 15–17), German/English | Open WhatsApp/Signal/banking-2FA/Transit apps in Windows windows; copy-paste seamlessly; open phone photos/PDFs directly in Windows File Explorer | Microsoft Phone Link blocking app streaming & clipboard on Pixel; MTP freezing Explorer; emailing files to himself; phone constantly distracting him | Windows-first polish: one-click NSIS installer (bundles WinFsp + ADB), "Google Pixel" virtual drive in Explorer, instant clipboard, crisp Material 3 Phone Hub tray popup |
+| P2 | **Elena, Linux Software Engineer + Pixel Power User** | Ubuntu/Debian (GNOME Wayland or KDE Plasma), Pixel phone, develops on Linux daily | Same seamless phone continuity on Linux as Windows; open phone files via FUSE mount from terminal/VS Code; native Quick Share; scriptable CLI | Zero official Google Quick Share or Phone Link on Linux; raw `scrcpy` CLI lacking notifications, clipboard persistence, and file mounting | Simultaneous Linux Tier-1 support: FUSE3 mount (`~/Google Pixel`), D-Bus Freedesktop notifications, built-in Quick Share, `.deb` + signed APT repo + AppImage, clean CLI |
+| P3 | **Sven, Privacy-First User** | Windows or Linux, refuses cloud relays and telemetry | Full continuity strictly over local Wi-Fi or USB with cryptographic pairing and zero data leaving the LAN | Cloud-dependent tools (Phone Link, Pushbullet) uploading notifications and clipboard history to external servers | 100% local E2EE (mTLS 1.3 / QUIC), zero cloud/accounts/telemetry, automatic suppression of sensitive clipboard items (password managers), clear audit & disconnect controls |
+| P4 | **Hannah, Non-Technical Everyday User** | Windows 11 laptop, Android phone, not familiar with ADB or Developer Options | Guided 2-minute setup with QR code; "it just works" after laptop restarts or switching Wi-Fi | Cryptic terminal commands, IP addresses, port numbers, or silent failures when Wireless Debugging toggles off | Step-by-step illustrated onboarding wizard with QR pairing, automatic mDNS discovery, plain-language German/English recovery prompts, built-in Doctor diagnostics |
+| P5 | **Markus, Keyboard & Accessibility-First User** | Windows or Linux, relies on keyboard navigation and screen readers | Navigate Phone Hub, notifications, file drive, and settings entirely via keyboard and screen reader with high contrast and reduced motion | Unlabeled custom tray popups, mouse-only controls, missing focus rings | WCAG 2.2 AA compliance across all UI surfaces, full keyboard shortcuts, ARIA labels, respects OS high-contrast and `prefers-reduced-motion` |
+
+## Stakeholder register
+
+| Stakeholder | Type | Interest | Influence | Expectations | Concerns / risks | Engagement |
+|---|---|---|---|---|---|---|
+| End users (P1–P5) | Primary | High | High | Seamless, reliable, fast, battery-friendly, private | Broken reconnects, Explorer hangs, battery drain, leaked clipboard passwords | Usability testing, GitHub Issues, clear release notes |
+| Maintainer | Project owner | High | High | Google-grade engineering quality, automated CI/CD, maintainable Rust/TS/Kotlin stack | Maintenance burden across 3 platforms (Windows, Linux, Android), Android OS updates breaking hooks | Strict ADRs, shared Rust core, automated HIL & CI tests |
+| Contributors (future, when public) | Project | Medium | Medium | Clear English docs, one-command dev setup, fast CI feedback, strict Working Agreement | Complex native build chains (WinFsp, FUSE, Android NDK/SDK) | Devcontainer/Makefile, `CONTRIBUTING.md`, Working Agreement |
+| Security researchers | Project | Medium | Medium | Private reporting channel, clear threat model, prompt remediation | LAN MITM, exposed ADB port, path traversal in virtual drive, clipboard eavesdropping | `SECURITY.md`, Threat Model, fuzzing, CodeQL + gitleaks |
+| OS & platform vendors (Google/Android, Microsoft/Windows, GNOME/KDE) | Platform | Low | High | Respect OS security boundaries (`FLAG_SECURE`, permissions, signed drivers, no exploits) | Apps bypassing OS protections or violating trademarks ("Googlebook", "Pixel" branding) | Own neutral brand (`gbridge`), trademark notice, strict adherence to public/documented APIs and WinFsp signed driver |
+| Upstream open-source projects (`scrcpy`, WinFsp, `fuser`, `rquickshare`, Tauri) | Ecosystem | Low | Medium | Proper attribution, license compliance (Apache-2.0 / GPL / MIT), respectful protocol usage | License incompatibility (e.g., GPLv3 vs MIT/Apache-2.0) | Clean license boundary review (ADR & `THIRD_PARTY_NOTICES.md`) before adopting any dependency |
+| Distribution channels (GitHub Releases, APT repo, winget, F-Droid / Play Store) | Gatekeepers | Low–medium | High | Policy-compliant packages, valid signatures, reproducible provenance, lintian-clean `.deb` | Unsigned binaries triggering SmartScreen, `MANAGE_EXTERNAL_STORAGE` Play Store review | Provenance attestations, signed APT repo, direct APK/F-Droid distribution + Play Store policy assessment |
+| Legislators & regulators (GDPR, EU Cyber Resilience Act) | Regulator | Low | High | Local data minimization, transparency, secure-by-default design, vulnerability handling | Unencrypted LAN data, silent sensitive data capture | Privacy doc, local-first zero-cloud design, security advisory process |
+
+## Key conflicts and how we resolve them
+
+| Conflict | Resolution |
+|---|---|
+| **Zero-setup simplicity (P4) vs. full Per-App Streaming & 24/7 Clipboard (P1/P2)** | **Progressive Capability Model (ADR 0001):** Pairing the Companion App via QR immediately unlocks Virtual Drive, Notifications, Quick Share, Status/Controls, and Manual Clipboard. A guided 60-second Wireless Debugging pairing step inside the same wizard unlocks *Enhanced Mode* (Per-App Virtual Display Streaming + silent 24/7 Background Clipboard). |
+| **Seamless Universal Clipboard (P1) vs. Password & Secret Protection (P3)** | Automatically drop clipboard items marked `EXTRA_IS_SENSITIVE` (Android 13+) or originating from known password managers; offer a 1-click "Pause Clipboard Sync" tray toggle and configurable TTL auto-clear. |
+| **Windows File Explorer responsiveness vs. wireless network latency** | Never block Explorer UI threads on slow wireless round-trips: use asynchronous metadata caching, bounded request timeouts, range-based chunked reads with prefetch, and instant clean unmount/offline state when the phone leaves the LAN. |
+| **Upstream OSS reuse vs. license hygiene** | Prefer MIT / Apache-2.0 crates and clean-room protocol implementations (e.g., Quick Share protocol & ADB client) or process-isolated binaries (`scrcpy-server` Apache-2.0) so `gbridge` maintains a clean, unambiguous license without accidental GPL contamination. |
+| **Solo/small-team maintenance vs. 3 OS targets (Windows, Linux, Android)** | Concentrate 80%+ of logic (transport, crypto, protocol, VFS engine, clipboard state machine, Quick Share, streaming control) in one shared **Rust core** (`gbridge-core`), leaving thin platform adapters for WinFsp/FUSE3, Win32/D-Bus, and a focused Kotlin Android companion app. |

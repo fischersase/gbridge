@@ -1,0 +1,17 @@
+[Unit]
+Description=gbridge Local Pixel Continuity Daemon
+Documentation=https://github.com/fischersase/gbridge
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/gbridge-daemon serve
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=default.target

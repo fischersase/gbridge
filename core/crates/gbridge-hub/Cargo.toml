@@ -1,0 +1,22 @@
+[package]
+name = "gbridge-hub"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Phone Hub telemetry, Ring/DND controls, 2-way notifications with inline reply and local 2FA/OTP extraction, and Enhanced Mode Wireless Debugging helper"
+
+[lints]
+workspace = true
+
+[dependencies]
+gbridge-proto = { workspace = true }
+quinn = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+gbridge-crypto = { workspace = true }
+gbridge-transport = { workspace = true }

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=gbridge
+GenericName=Pixel Continuity Hub
+Comment=100% local Google Pixel continuity for Linux & Windows
+Exec=/usr/bin/gbridge doctor
+Terminal=true
+Categories=Utility;Network;
+Keywords=android;pixel;continuity;quickshare;clipboard;
+StartupNotify=false

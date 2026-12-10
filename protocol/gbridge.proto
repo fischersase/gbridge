@@ -1,0 +1,689 @@
+// gbridge wire protocol schema (`gbridge.protocol.v1`).
+// Single source of truth for PC <-> Android Companion multiplexed QUIC/mTLS channels.
+// See docs/specs/core-specification.md (Section 3.2) and docs/security/threat-model.md.
+
+syntax = "proto3";
+
+package gbridge.protocol.v1;
+
+option java_package = "dev.gbridge.protocol.v1";
+option java_multiple_files = true;
+
+// Top-level stream-0 control and pairing envelope (length-prefixed on the wire).
+message ControlEnvelope {
+  uint64 seq = 1;
+  oneof payload {
+    Hello hello = 2;
+    HelloAck hello_ack = 3;
+    Heartbeat heartbeat = 4;
+    FeatureToggle feature_toggle = 5;
+    Unpair unpair = 6;
+    AdbEndpointHint adb_endpoint_hint = 7;
+    PairingRequest pairing_request = 8;
+    PairingResponse pairing_response = 9;
+    PairingConfirm pairing_confirm = 10;
+    ErrorFrame error = 11;
+    FsWatchEvent fs_watch_event = 12;
+  }
+}
+
+// Control channel (stream 0) handshake message exchanged immediately after mTLS.
+message Hello {
+  uint32 protocol_version = 1;
+  uint32 min_supported_version = 2;
+  string device_id = 3;
+  string display_name = 4;
+  DevicePlatform platform = 5;
+  Capabilities capabilities = 6;
+}
+
+// Server response confirming negotiated protocol version and mutual peer identity.
+message HelloAck {
+  uint32 negotiated_version = 1;
+  string device_id = 2;
+  string display_name = 3;
+  DevicePlatform platform = 4;
+  Capabilities capabilities = 5;
+  bool accepted = 6;
+  string reject_reason = 7;
+}
+
+enum DevicePlatform {
+  DEVICE_PLATFORM_UNSPECIFIED = 0;
+  DEVICE_PLATFORM_WINDOWS = 1;
+  DEVICE_PLATFORM_LINUX = 2;
+  DEVICE_PLATFORM_ANDROID = 3;
+}
+
+message Capabilities {
+  bool virtual_drive = 1;
+  bool notifications = 2;
+  bool clipboard_base = 3;
+  bool clipboard_enhanced = 4;
+  bool app_streaming = 5;
+  bool quick_share = 6;
+}
+
+message Heartbeat {
+  uint64 monotonic_ms = 1;
+  uint32 seq = 2;
+}
+
+enum FeatureKind {
+  FEATURE_KIND_UNSPECIFIED = 0;
+  FEATURE_KIND_VIRTUAL_DRIVE = 1;
+  FEATURE_KIND_NOTIFICATIONS = 2;
+  FEATURE_KIND_CLIPBOARD = 3;
+  FEATURE_KIND_APP_STREAMING = 4;
+  FEATURE_KIND_QUICK_SHARE = 5;
+  FEATURE_KIND_CONTINUE_ON = 6;
+}
+
+// Granular per-feature enable/disable synchronization (FR-PAIR-006).
+message FeatureToggle {
+  FeatureKind feature = 1;
+  bool enabled = 2;
+}
+
+// Immediate unpair/revocation notice (FR-PAIR-006).
+message Unpair {
+  string reason = 1;
+}
+
+// Hint allowing silent Enhanced-Mode ADB-over-TLS reconnection across dynamic port changes (FR-PAIR-004).
+message AdbEndpointHint {
+  string host = 1;
+  uint32 connect_port = 2;
+  uint32 pairing_port = 3;
+  bool wireless_debugging_enabled = 4;
+}
+
+// Initiator message for QR + 6-digit SAS pairing (FR-PAIR-002).
+message PairingRequest {
+  string device_id = 1;
+  string display_name = 2;
+  DevicePlatform platform = 3;
+  bytes ed25519_public_key = 4;
+  bytes x25519_ephemeral_public_key = 5;
+  bytes nonce = 6;
+}
+
+// Responder message returning peer identity and ephemeral key share (FR-PAIR-002).
+message PairingResponse {
+  string device_id = 1;
+  string display_name = 2;
+  DevicePlatform platform = 3;
+  bytes ed25519_public_key = 4;
+  bytes x25519_ephemeral_public_key = 5;
+  bytes nonce = 6;
+  bool accepted = 7;
+}
+
+// Final SAS confirmation bound to the shared pairing transcript MAC (FR-PAIR-002).
+message PairingConfirm {
+  bool sas_matched = 1;
+  bytes transcript_mac = 2;
+}
+
+enum ErrorCode {
+  ERROR_CODE_UNSPECIFIED = 0;
+  ERROR_CODE_UNSUPPORTED_PROTOCOL_VERSION = 1;
+  ERROR_CODE_UNAUTHORIZED_PEER = 2;
+  ERROR_CODE_PAIRING_REJECTED = 3;
+  ERROR_CODE_PAIRING_TIMEOUT = 4;
+  ERROR_CODE_INVALID_FRAME = 5;
+  ERROR_CODE_RATE_LIMITED = 6;
+  ERROR_CODE_INTERNAL = 7;
+}
+
+message ErrorFrame {
+  ErrorCode code = 1;
+  string message = 2;
+}
+
+// ---------------------------------------------------------------------------
+// M2 Virtual Drive (VFS RPC channels 4..N + push invalidation events)
+// ---------------------------------------------------------------------------
+
+enum VfsErrorCode {
+  VFS_ERROR_CODE_OK = 0;
+  VFS_ERROR_CODE_NOT_FOUND = 1;
+  VFS_ERROR_CODE_PERMISSION_DENIED = 2;
+  VFS_ERROR_CODE_ALREADY_EXISTS = 3;
+  VFS_ERROR_CODE_NOT_A_DIRECTORY = 4;
+  VFS_ERROR_CODE_IS_A_DIRECTORY = 5;
+  VFS_ERROR_CODE_DIRECTORY_NOT_EMPTY = 6;
+  VFS_ERROR_CODE_INVALID_PATH = 7;
+  VFS_ERROR_CODE_READ_ONLY = 8;
+  VFS_ERROR_CODE_OUT_OF_RANGE = 9;
+  VFS_ERROR_CODE_IO_ERROR = 10;
+  VFS_ERROR_CODE_DISCONNECTED = 11;
+  VFS_ERROR_CODE_UNSUPPORTED = 12;
+}
+
+enum FileKind {
+  FILE_KIND_UNSPECIFIED = 0;
+  FILE_KIND_REGULAR = 1;
+  FILE_KIND_DIRECTORY = 2;
+  FILE_KIND_SYMLINK = 3;
+}
+
+message VfsStatus {
+  VfsErrorCode code = 1;
+  string message = 2;
+}
+
+message FileEntry {
+  string name = 1;
+  string path = 2;
+  FileKind kind = 3;
+  uint64 size = 4;
+  int64 modified_unix_ns = 5;
+  int64 created_unix_ns = 6;
+  uint32 mode = 7;
+  bool read_only = 8;
+  string mime_type = 9;
+}
+
+message StatRequest {
+  string path = 1;
+}
+
+message StatResponse {
+  FileEntry entry = 1;
+}
+
+message ReadDirRequest {
+  string path = 1;
+  uint32 max_entries = 2;
+}
+
+message ReadDirResponse {
+  repeated FileEntry entries = 1;
+}
+
+message ReadRangeRequest {
+  string path = 1;
+  uint64 offset = 2;
+  uint32 length = 3;
+}
+
+message ReadRangeResponse {
+  bytes data = 1;
+  bool eof = 2;
+}
+
+message WriteRangeRequest {
+  string path = 1;
+  uint64 offset = 2;
+  bytes data = 3;
+  bool truncate_after = 4;
+}
+
+message WriteRangeResponse {
+  uint32 bytes_written = 1;
+  uint64 new_size = 2;
+}
+
+message CreateFileRequest {
+  string path = 1;
+  bool exclusive = 2;
+  uint32 mode = 3;
+}
+
+message CreateFileResponse {
+  FileEntry entry = 1;
+}
+
+message TruncateRequest {
+  string path = 1;
+  uint64 size = 2;
+}
+
+message RenameRequest {
+  string from_path = 1;
+  string to_path = 2;
+  bool replace_existing = 3;
+}
+
+message UnlinkRequest {
+  string path = 1;
+}
+
+message MkdirRequest {
+  string path = 1;
+  uint32 mode = 2;
+}
+
+message RmdirRequest {
+  string path = 1;
+}
+
+message ThumbnailGetRequest {
+  string path = 1;
+  uint32 max_edge_px = 2;
+}
+
+message ThumbnailGetResponse {
+  bytes data = 1;
+  string mime_type = 2;
+  uint32 width = 3;
+  uint32 height = 4;
+}
+
+message ListRecentMediaRequest {
+  uint32 limit = 1;
+}
+
+message ListRecentMediaResponse {
+  repeated FileEntry items = 1;
+}
+
+message StatFsRequest {}
+
+message StatFsResponse {
+  uint64 total_bytes = 1;
+  uint64 free_bytes = 2;
+  uint64 available_bytes = 3;
+  string volume_label = 4;
+}
+
+message VfsRequest {
+  uint64 request_id = 1;
+  oneof op {
+    StatRequest stat = 2;
+    ReadDirRequest read_dir = 3;
+    ReadRangeRequest read_range = 4;
+    WriteRangeRequest write_range = 5;
+    CreateFileRequest create_file = 6;
+    TruncateRequest truncate = 7;
+    RenameRequest rename = 8;
+    UnlinkRequest unlink = 9;
+    MkdirRequest mkdir = 10;
+    RmdirRequest rmdir = 11;
+    ThumbnailGetRequest thumbnail_get = 12;
+    ListRecentMediaRequest list_recent_media = 13;
+    StatFsRequest stat_fs = 14;
+  }
+}
+
+message VfsResponse {
+  uint64 request_id = 1;
+  VfsStatus status = 2;
+  oneof result {
+    StatResponse stat = 3;
+    ReadDirResponse read_dir = 4;
+    ReadRangeResponse read_range = 5;
+    WriteRangeResponse write_range = 6;
+    CreateFileResponse create_file = 7;
+    ThumbnailGetResponse thumbnail_get = 8;
+    ListRecentMediaResponse list_recent_media = 9;
+    StatFsResponse stat_fs = 10;
+  }
+}
+
+enum FsWatchKind {
+  FS_WATCH_KIND_UNSPECIFIED = 0;
+  FS_WATCH_KIND_CREATED = 1;
+  FS_WATCH_KIND_MODIFIED = 2;
+  FS_WATCH_KIND_DELETED = 3;
+  FS_WATCH_KIND_MOVED = 4;
+}
+
+message FsWatchEvent {
+  uint64 seq = 1;
+  FsWatchKind kind = 2;
+  string path = 3;
+  string old_path = 4;
+  int64 observed_unix_ns = 5;
+}
+
+// ---------------------------------------------------------------------------
+// M3 Stream 1: Phone Hub Telemetry & Quick Controls (FR-HUB-001, FR-HUB-002)
+// ---------------------------------------------------------------------------
+
+enum NetworkKind {
+  NETWORK_KIND_UNSPECIFIED = 0;
+  NETWORK_KIND_WIFI = 1;
+  NETWORK_KIND_CELLULAR = 2;
+  NETWORK_KIND_ETHERNET = 3;
+  NETWORK_KIND_OFFLINE = 4;
+}
+
+message BatteryStatus {
+  uint32 percent = 1;
+  bool charging = 2;
+  bool power_save_mode = 3;
+  int64 observed_unix_ms = 4;
+}
+
+message NetworkStatus {
+  NetworkKind kind = 1;
+  uint32 signal_bars = 2;
+  string transport_label = 3;
+  uint32 link_speed_mbps = 4;
+  bool usb_connected = 5;
+}
+
+message DndState {
+  bool enabled = 1;
+  string origin_device_id = 2;
+  int64 updated_unix_ms = 3;
+}
+
+message DndSetRequest {
+  bool enabled = 1;
+  string origin_device_id = 2;
+}
+
+message RingPhoneRequest {
+  bool active = 1;
+  uint32 max_duration_secs = 2;
+}
+
+message RingPhoneAck {
+  bool active = 1;
+  bool accepted = 2;
+  string message = 3;
+}
+
+message ContinueOnState {
+  string package_name = 1;
+  string app_label = 2;
+  string title = 3;
+  string url = 4;
+  int64 observed_unix_ms = 5;
+}
+
+message HubEnvelope {
+  uint64 seq = 1;
+  oneof payload {
+    BatteryStatus battery_status = 2;
+    NetworkStatus network_status = 3;
+    DndState dnd_state = 4;
+    DndSetRequest dnd_set = 5;
+    RingPhoneRequest ring_phone = 6;
+    RingPhoneAck ring_phone_ack = 7;
+    ContinueOnState continue_on = 8;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// M3 Stream 2: Unified Notifications & Inline Replies (FR-NOTIF-001..004)
+// ---------------------------------------------------------------------------
+
+message NotificationAction {
+  string action_id = 1;
+  string label = 2;
+  bool supports_inline_reply = 3;
+  string reply_placeholder = 4;
+}
+
+message NotificationItem {
+  string key = 1;
+  string package_name = 2;
+  string app_label = 3;
+  string title = 4;
+  string body = 5;
+  int64 posted_unix_ms = 6;
+  bool ongoing = 7;
+  bool silent = 8;
+  string category = 9;
+  repeated NotificationAction actions = 10;
+  string detected_otp = 11;
+}
+
+message NotificationPosted {
+  NotificationItem item = 1;
+}
+
+message NotificationUpdated {
+  NotificationItem item = 1;
+}
+
+message NotificationRemoved {
+  string key = 1;
+  string reason = 2;
+}
+
+message InlineReplyRequest {
+  uint64 request_id = 1;
+  string notification_key = 2;
+  string action_id = 3;
+  string reply_text = 4;
+}
+
+message InlineReplyAck {
+  uint64 request_id = 1;
+  string notification_key = 2;
+  bool accepted = 3;
+  string error_message = 4;
+}
+
+message NotificationActionInvoke {
+  uint64 request_id = 1;
+  string notification_key = 2;
+  string action_id = 3;
+}
+
+message NotificationDismiss {
+  string notification_key = 1;
+  string origin_device_id = 2;
+}
+
+message NotificationEnvelope {
+  uint64 seq = 1;
+  oneof payload {
+    NotificationPosted posted = 2;
+    NotificationUpdated updated = 3;
+    NotificationRemoved removed = 4;
+    InlineReplyRequest inline_reply = 5;
+    InlineReplyAck inline_reply_ack = 6;
+    NotificationActionInvoke action_invoke = 7;
+    NotificationDismiss dismiss = 8;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// M3 Stream 3: Universal Clipboard (ADR-0005, FR-CLIP-001..006)
+// ---------------------------------------------------------------------------
+
+enum ClipboardContentKind {
+  CLIPBOARD_CONTENT_KIND_UNSPECIFIED = 0;
+  CLIPBOARD_CONTENT_KIND_TEXT = 1;
+  CLIPBOARD_CONTENT_KIND_IMAGE = 2;
+}
+
+message ClipboardOffer {
+  string offer_id = 1;
+  string origin_device_id = 2;
+  uint64 origin_seq = 3;
+  bytes content_sha256 = 4;
+  ClipboardContentKind kind = 5;
+  string mime_type = 6;
+  uint64 byte_size = 7;
+  bytes inline_payload = 8;
+  int64 created_unix_ms = 9;
+}
+
+message ClipboardFetchRequest {
+  string offer_id = 1;
+  bytes content_sha256 = 2;
+  uint64 offset = 3;
+  uint32 max_chunk_bytes = 4;
+}
+
+message ClipboardChunk {
+  string offer_id = 1;
+  uint64 offset = 2;
+  bytes data = 3;
+  bool eof = 4;
+}
+
+message ClipboardAck {
+  string offer_id = 1;
+  bool accepted = 2;
+  string reason = 3;
+}
+
+message ClipboardPauseState {
+  bool paused = 1;
+  string origin_device_id = 2;
+}
+
+message ClipboardEnvelope {
+  uint64 seq = 1;
+  oneof payload {
+    ClipboardOffer offer = 2;
+    ClipboardFetchRequest fetch = 3;
+    ClipboardChunk chunk = 4;
+    ClipboardAck ack = 5;
+    ClipboardPauseState pause_state = 6;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// M4 Stream 4: Cast My Apps (App Catalog, Multi-Window Virtual Display,
+// Input, Opus Audio, and FLAG_SECURE / Handoff) (FR-STREAM-001..008)
+// ---------------------------------------------------------------------------
+
+enum VideoCodec {
+  VIDEO_CODEC_UNSPECIFIED = 0;
+  VIDEO_CODEC_H265 = 1;
+  VIDEO_CODEC_H264 = 2;
+  VIDEO_CODEC_AV1 = 3;
+}
+
+enum StreamSessionState {
+  STREAM_SESSION_STATE_UNSPECIFIED = 0;
+  STREAM_SESSION_STATE_STARTING = 1;
+  STREAM_SESSION_STATE_RUNNING = 2;
+  STREAM_SESSION_STATE_PAUSED_MINIMIZED = 3;
+  STREAM_SESSION_STATE_FLAG_SECURE_PROTECTED = 4;
+  STREAM_SESSION_STATE_HANDED_OFF_TO_PHONE = 5;
+  STREAM_SESSION_STATE_CLOSED = 6;
+}
+
+enum StreamInputKind {
+  STREAM_INPUT_KIND_UNSPECIFIED = 0;
+  STREAM_INPUT_KIND_POINTER_DOWN = 1;
+  STREAM_INPUT_KIND_POINTER_MOVE = 2;
+  STREAM_INPUT_KIND_POINTER_UP = 3;
+  STREAM_INPUT_KIND_SCROLL = 4;
+  STREAM_INPUT_KIND_PINCH_ZOOM = 5;
+  STREAM_INPUT_KIND_TEXT_UTF8 = 6;
+  STREAM_INPUT_KIND_KEY_CODE = 7;
+  STREAM_INPUT_KIND_NAV_BACK = 8;
+  STREAM_INPUT_KIND_NAV_HOME = 9;
+  STREAM_INPUT_KIND_NAV_RECENTS = 10;
+}
+
+message AppCatalogItem {
+  string package_name = 1;
+  string label = 2;
+  bytes icon_png = 3;
+  bool pinned = 4;
+  int64 last_launched_unix_ms = 5;
+  bool supports_resizable_display = 6;
+}
+
+message AppCatalogSync {
+  repeated AppCatalogItem apps = 1;
+  int64 generated_unix_ms = 2;
+}
+
+message AppCatalogDelta {
+  repeated AppCatalogItem upserted = 1;
+  repeated string removed_packages = 2;
+}
+
+message LaunchAppRequest {
+  uint64 request_id = 1;
+  string package_name = 2;
+  uint32 width_px = 3;
+  uint32 height_px = 4;
+  uint32 dpi = 5;
+  VideoCodec preferred_codec = 6;
+  uint32 max_fps = 7;
+  uint32 bitrate_kbps = 8;
+  bool audio_enabled = 9;
+}
+
+message MirrorPhoneRequest {
+  uint64 request_id = 1;
+  bool turn_phone_screen_off = 2;
+  VideoCodec preferred_codec = 3;
+  uint32 max_fps = 4;
+  uint32 bitrate_kbps = 5;
+  bool audio_enabled = 6;
+}
+
+message LaunchAppAck {
+  uint64 request_id = 1;
+  string session_id = 2;
+  uint32 display_id = 3;
+  bool accepted = 4;
+  VideoCodec negotiated_codec = 5;
+  string error_message = 6;
+}
+
+message ResizeDisplayRequest {
+  string session_id = 1;
+  uint32 width_px = 2;
+  uint32 height_px = 3;
+  uint32 dpi = 4;
+}
+
+message PauseVideoRequest {
+  string session_id = 1;
+  bool paused = 2;
+}
+
+message AudioControlRequest {
+  string session_id = 1;
+  bool muted = 2;
+  uint32 volume_percent = 3;
+  bool mic_forwarding = 4;
+}
+
+message StreamInputEvent {
+  string session_id = 1;
+  StreamInputKind kind = 2;
+  int32 x_px = 3;
+  int32 y_px = 4;
+  int32 delta_x = 5;
+  int32 delta_y = 6;
+  uint32 key_code = 7;
+  uint32 meta_state = 8;
+  string text_utf8 = 9;
+}
+
+message CloseStreamRequest {
+  string session_id = 1;
+  string reason = 2;
+}
+
+message StreamStateEvent {
+  string session_id = 1;
+  string package_name = 2;
+  StreamSessionState state = 3;
+  string detail = 4;
+  int64 observed_unix_ms = 5;
+}
+
+message StreamEnvelope {
+  uint64 seq = 1;
+  oneof payload {
+    AppCatalogSync catalog_sync = 2;
+    AppCatalogDelta catalog_delta = 3;
+    LaunchAppRequest launch_app = 4;
+    MirrorPhoneRequest mirror_phone = 5;
+    LaunchAppAck launch_ack = 6;
+    ResizeDisplayRequest resize_display = 7;
+    PauseVideoRequest pause_video = 8;
+    AudioControlRequest audio_control = 9;
+    StreamInputEvent input_event = 10;
+    CloseStreamRequest close_stream = 11;
+    StreamStateEvent state_event = 12;
+  }
+}

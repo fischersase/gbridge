@@ -1,0 +1,59 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/gbridge-proto",
+    "crates/gbridge-crypto",
+    "crates/gbridge-transport",
+    "crates/gbridge-vfs",
+    "crates/gbridge-vfs-win",
+    "crates/gbridge-vfs-cfapi",
+    "crates/gbridge-clip",
+    "crates/gbridge-hub",
+    "crates/gbridge-stream",
+    "crates/gbridge-qshare",
+    "crates/gbridge-daemon",
+    "crates/gbridge-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/fischersase/gbridge"
+authors = ["gbridge contributors"]
+
+[workspace.dependencies]
+gbridge-proto = { version = "0.1.0", path = "crates/gbridge-proto" }
+gbridge-crypto = { version = "0.1.0", path = "crates/gbridge-crypto" }
+gbridge-transport = { version = "0.1.0", path = "crates/gbridge-transport" }
+gbridge-vfs = { version = "0.1.0", path = "crates/gbridge-vfs" }
+gbridge-vfs-win = { version = "0.1.0", path = "crates/gbridge-vfs-win" }
+gbridge-vfs-cfapi = { version = "0.1.0", path = "crates/gbridge-vfs-cfapi" }
+gbridge-clip = { version = "0.1.0", path = "crates/gbridge-clip" }
+gbridge-hub = { version = "0.1.0", path = "crates/gbridge-hub" }
+gbridge-stream = { version = "0.1.0", path = "crates/gbridge-stream" }
+gbridge-qshare = { version = "0.1.0", path = "crates/gbridge-qshare" }
+gbridge-daemon = { version = "0.1.0", path = "crates/gbridge-daemon" }
+base64 = "0.22"
+lru = "0.19"
+mdns-sd = { version = "0.22", default-features = false, features = ["async"] }
+prost = "0.14"
+prost-build = "0.14"
+protox = "0.10"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring"] }
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.45", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+zeroize = { version = "1.8", features = ["derive"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"

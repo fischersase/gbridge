@@ -1,0 +1,108 @@
+<resources>
+    <string name="app_name">gbridge</string>
+    <string name="notification_channel_name">gbridge Background Connection</string>
+    <string name="notification_channel_desc">Keeps encrypted local discovery, Pixel drive, 0-click single-window PC app mode, and Copy &amp; Paste active.</string>
+    <string name="notification_title">gbridge active</string>
+    <string name="notification_body">Ready for encrypted Windows 11 PC connection.</string>
+
+    <string name="hero_connected_title">Connected to %1$s</string>
+    <string name="hero_connected_body">Click any app on your Windows PC to use it directly with 0 taps on your %1$s (your Pixel OLED screen stays dark while active on PC).</string>
+    <string name="hero_ready_title">Sign in once to pair automatically</string>
+    <string name="hero_ready_body">Sign in with the same Google Account on your %1$s and on Windows 11 — both devices connect automatically with zero codes.</string>
+
+    <string name="approval_title">%1$s wants to connect</string>
+    <string name="approval_code_label">Security code: %1$s</string>
+    <string name="approval_allow_button">Allow connection</string>
+    <string name="approval_decline_button">Decline</string>
+
+    <string name="setup_card_title">One-Time Setup on Your Pixel</string>
+    <string name="accessibility_service_label">gbridge 0-Click PC App Control</string>
+    <string name="accessibility_service_summary">Opens selected phone apps directly on your paired Windows PC without screen-cast popups.</string>
+    <string name="accessibility_service_description">Allows your paired Windows 11 PC to interact with the single phone app you open in gbridge over an end-to-end encrypted local Wi-Fi connection while keeping your Pixel OLED screen dark. Zero data leaves your local network.</string>
+    <string name="accessibility_enable_body">Enable 0-Click PC App Control once so apps open directly on Windows without tapping Start on your phone.</string>
+    <string name="accessibility_unbound_after_update_title">Action required after APK update: Re-toggle gbridge Accessibility</string>
+    <string name="accessibility_unbound_after_update_body">Android automatically suspends sideloaded Accessibility controls after an APK update (video may appear, but clicks cannot reach apps). Tap below and toggle \"gbridge\" OFF and back ON once in Accessibility Settings (if greyed out: tap App Info → ⋮ → Allow restricted settings first).</string>
+    <string name="accessibility_retoggle_button">Open Accessibility Settings (toggle gbridge OFF &amp; ON)</string>
+    <string name="accessibility_sideload_hint">Direct APK install note (Google Play installs skip this automatically):\n1. Open Accessibility Settings below and tap the greyed-out \"gbridge\" switch once (this triggers Android to unlock the ⋮ menu!).\n2. Open App Info → tap ⋮ at the top right → \"Allow restricted settings\".\n3. Turn on \"gbridge\" in Accessibility Settings.</string>
+    <string name="accessibility_sideload_step1_button">Step 1 &amp; 3: Open Accessibility Settings</string>
+    <string name="accessibility_sideload_step2_appinfo_button">Step 2: Open App Info (⋮ → Allow restricted settings)</string>
+    <string name="accessibility_enable_button">Enable 0-Click PC App Control (1×)</string>
+    <string name="accessibility_ready_badge">✓ 0-Click PC App Control active &amp; bound (clicks active · Pixel OLED screen stays black)</string>
+    <string name="turbo_switch_title">60 Hz Mode (60 fps · Default)</string>
+    <string name="turbo_enable_body">Enabled by default for fluid 60 fps app streaming on Windows (0 Hz idle when closed). Confirm once to activate for this session.</string>
+    <string name="turbo_enable_button">Confirm 60 Hz permission (1×)</string>
+    <string name="turbo_ready_badge">✓ 60 Hz active (60 fps when an app is open on Windows · 0 Hz in standby)</string>
+    <string name="turbo_off_badge">3 Hz battery-saver mode active (toggle switch on for 60 fps)</string>
+    <string name="turbo_stop_button">Switch back to 3 Hz mode</string>
+    <string name="turbo_notification_title">gbridge 60 Hz ready</string>
+    <string name="turbo_notification_body">0 Hz in standby · 60 fps hardware app streaming &amp; instant 2-way Screenshot Sync active.</string>
+    <string name="screenshot_sync_ready_badge">✓ Instant 2-way Screenshot Sync (Pixel ↔ Windows) active</string>
+
+    <string name="disclosure_title">Enable 0-Click PC App Control</string>
+    <string name="disclosure_body">gbridge uses Android\'s Accessibility Service API strictly when you actively open a phone app from your paired Windows 11 PC over your encrypted local network:\n\n• Captures only the active app window you opened on Windows (never background screen recording) and blanks the Pixel OLED display while active.\n• Executes your mouse clicks, drags, scrolls, and keyboard input from your paired PC.\n• Zero cloud servers, zero analytics, and zero data sharing with third parties.</string>
+    <string name="disclosure_accept_button">Agree &amp; open Settings</string>
+    <string name="disclosure_decline_button">Not now</string>
+
+    <string name="storage_missing_body">Allow file access once so Windows 11 Explorer displays your %1$s files with the gbridge icon.</string>
+    <string name="storage_grant_saf_button">Share Photos/DCIM folder</string>
+    <string name="storage_grant_saf_docs_button">Share Documents / other folder</string>
+    <string name="storage_grant_button">Allow file access (Pixel drive P:)</string>
+    <string name="storage_granted_badge">✓ File access for Windows 11 Explorer active</string>
+    <string name="storage_regrant_inline_button">Re-grant / change file access</string>
+
+    <string name="reauth_card_title">Reconnect &amp; Re-authorize Permissions</string>
+    <string name="reauth_card_body">Re-grant any permission or reset your PC connection anytime if Pixel Drive, 60 Hz audio, or auto-pairing stops working after an update.</string>
+    <string name="reauth_storage_all_files_button">Re-grant Pixel Drive (All Files Access)</string>
+    <string name="reauth_storage_saf_button">Pick / Re-grant Folder (SAF)</string>
+    <string name="reauth_accessibility_button">Re-authorize 0-Click Accessibility</string>
+    <string name="reauth_turbo_audio_button">Re-authorize 60 Hz &amp; PC Audio</string>
+    <string name="reauth_google_button">Re-sign in Google Account</string>
+    <string name="reauth_battery_button">Open Background Battery Settings</string>
+    <string name="reauth_reset_pairings_button">Reset All PC Connections &amp; Re-pair</string>
+    <string name="reauth_reset_pairings_toast">✓ PC connections reset — your PC can now re-pair cleanly.</string>
+
+    <string name="quick_tile_clipboard_label">Send Clipboard to PC</string>
+    <string name="quick_tile_clipboard_sent">Clipboard sent to Windows PC</string>
+    <string name="share_to_pc_label">Send to Windows PC</string>
+    <string name="share_to_pc_sending_files">Sending %1$d file(s) to Windows PC…</string>
+    <string name="share_to_pc_sent_link">Link sent to Windows PC</string>
+
+    <string name="google_card_title">Google Account</string>
+    <string name="google_signed_in_badge">✓ Signed in as %1$s — your Windows 11 PC signed into this Google Account connects automatically.</string>
+    <string name="google_sign_out_button">Sign out</string>
+    <string name="google_sign_in_body">Sign in with Google on your Pixel and on Windows 11 — everything pairs automatically.</string>
+    <string name="google_sign_in_button">Sign in with Google</string>
+    <string name="google_signing_in_button">Signing in…</string>
+
+    <string name="battery_exempt_button">Allow unrestricted background battery</string>
+    <string name="manual_pairing_toggle">Pair without Google Account (local Wi-Fi)</string>
+    <string name="copy_direct_link_button">Copy direct pairing link</string>
+    <string name="direct_link_copied">Direct pairing link copied to clipboard.</string>
+    <string name="disconnect_button">Disconnect Windows PC</string>
+    <string name="security_footer">End-to-end encrypted (Ed25519 + X25519 + ChaCha20-Poly1305) · 0%% background screen sharing · Store-Ready</string>
+
+    <string name="feedback_header_button">💬 Feedback</string>
+    <string name="feedback_dialog_title">Send feedback to gbridge</string>
+    <string name="feedback_kind_bug">Bug</string>
+    <string name="feedback_kind_idea">Idea</string>
+    <string name="feedback_kind_other">Other</string>
+    <string name="feedback_input_placeholder">Describe what didn\'t work or what feature you would love…</string>
+    <string name="feedback_disclosure_hint">Sent: only your message, app version &amp; connection status (never clipboard, typed text, or files).</string>
+    <string name="feedback_submit_button">Send</string>
+    <string name="feedback_force_submit_button">Send anyway</string>
+    <string name="feedback_sent_toast">✓ Thank you! Your feedback has been saved for the engineering team.</string>
+
+    <string name="consent_card_title">Privacy &amp; Data Protection</string>
+    <string name="consent_card_subtitle">gbridge connects your Pixel and PC directly over your local end-to-end encrypted network — with zero cloud relay.</string>
+    <string name="consent_legal_checkbox">I accept the Privacy Policy &amp; Terms of Service *</string>
+    <string name="consent_read_policy_button">Read Privacy Policy, Terms &amp; Security</string>
+    <string name="consent_analytics_checkbox">Help improve gbridge (optional — share anonymous usage &amp; 60 Hz performance metrics; never screen pixels, text, or files)</string>
+    <string name="consent_confirm_button">Confirm &amp; continue</string>
+    <string name="consent_required_warning">Please accept the Privacy Policy &amp; Terms of Service first to sign in or pair.</string>
+    <string name="diagnostics_switch_title">Help improve gbridge (anonymous diagnostics)</string>
+    <string name="diagnostics_delete_button">Delete diagnostic data (GDPR Art. 17)</string>
+    <string name="diagnostics_deleted_badge">✓ Diagnostic data &amp; cohort ID erased.</string>
+    <string name="legal_dialog_title">Privacy Policy, Terms &amp; Security</string>
+    <string name="legal_dialog_body">1. Zero-Cloud-Relay &amp; End-to-End Encryption:\nAll 60 Hz streams, clicks, Copy &amp; Paste items, screenshots, and drive files stay strictly on your local network encrypted with Ed25519 + X25519 + ChaCha20-Poly1305.\n\n2. Google Sign-In (OIDC + PKCE):\nUses only minimal scopes (openid email profile) to verify same-account pairing via a key-bound cryptographic nonce.\n\n3. Strict Opt-In Diagnostics (GDPR Art. 6(1)(a)):\nOff by default (0 bytes sent when off). When enabled, only pseudonymous feature counters and latency SLIs are shared under a random cohort ID — never screen pixels, clipboard, typed text, or filenames. Toggle off or erase anytime under GDPR Art. 17.\n\n4. System UI Protection:\nAndroid Permission, PackageInstaller, VPN, and Password screens are blocked from remote input.\n\nWeb: https://gbridge.tailc7b22c.ts.net/privacy · https://gbridge.tailc7b22c.ts.net/terms · https://gbridge.tailc7b22c.ts.net/security</string>
+    <string name="legal_dialog_close">Close</string>
+</resources>

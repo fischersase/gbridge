@@ -1,0 +1,1528 @@
+/* Google Pixel 10 Pro Rounded Device Frame & Inline App Launcher Theme (v2.2) */
+:root {
+  --gb-bg: #1d2027;
+  --gb-surface: #282d37;
+  --gb-surface-hover: #323846;
+  --gb-pill: #2a2f3a;
+  --gb-text: #eef2f9;
+  --gb-text-muted: #9ea6b5;
+  --gb-accent: #8ab4f8;
+  --gb-on-accent: #071e45;
+  --gb-border: rgba(255, 255, 255, 0.11);
+  --gb-tile-hover: rgba(255, 255, 255, 0.08);
+  --gb-danger: #f2b8b5;
+  --gb-ok: #7dd89b;
+
+  color-scheme: dark;
+  font-family: "Google Sans", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+  line-height: 1.4;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent !important;
+  color: var(--gb-text);
+  overflow: hidden;
+  user-select: none;
+}
+
+.sr-live {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  white-space: nowrap;
+}
+
+/* Transparent Outer Stage so Windows rectangular corners disappear completely */
+.pixel-window-stage {
+  width: 100vw;
+  height: 100vh;
+  padding: 10px 12px 10px 10px;
+  background: transparent;
+  display: flex;
+}
+
+/* Exact 34x106 streaming bezel geometry matched 1:1 with fit_pixel_window_for_stream() */
+.pixel-window-stage.is-streaming {
+  padding: 8px 10px 8px 8px;
+}
+
+.pixel-window-stage.is-streaming .pixel-device-chassis {
+  padding: 6px;
+  border-radius: 34px;
+}
+
+.pixel-oled-screen.is-streaming {
+  border-radius: 28px;
+  background: #08090d;
+}
+
+.pixel-oled-screen.is-streaming .pixel-top-bar {
+  height: 36px;
+  padding: 0 6px 0 8px;
+  gap: 4px;
+  background: #08090d;
+  border-bottom: 0;
+}
+
+.pixel-oled-screen.is-streaming .pixel-camera-lens {
+  display: none;
+}
+
+.pixel-oled-screen.is-streaming .pixel-back-btn {
+  height: 24px;
+  padding: 0 8px 0 6px;
+  font-size: 0.72rem;
+}
+
+.pixel-oled-screen.is-streaming .pixel-active-app-name {
+  font-size: 0.72rem;
+}
+
+.pixel-oled-screen.is-streaming .pixel-window-controls {
+  gap: 2px;
+}
+
+.pixel-oled-screen.is-streaming .pixel-win-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.pixel-win-btn.is-active {
+  background: color-mix(in srgb, var(--gb-accent) 26%, transparent);
+  color: var(--gb-accent);
+}
+
+.pixel-win-btn.is-recording {
+  background: rgba(234, 67, 53, 0.24);
+  color: #ff8a80;
+}
+
+.pixel-oled-screen.is-streaming .pixel-bottom-nav {
+  height: 38px;
+  padding: 0 8px;
+  gap: 4px;
+  background: #08090d;
+  border-top: 0;
+}
+
+.pixel-oled-screen.is-streaming .pixel-nav-btn {
+  height: 28px;
+  padding: 0 6px;
+  font-size: 0.71rem;
+  gap: 4px;
+}
+
+/* True Edge-to-Edge Windows Monitor Fullscreen Cinema Mode (v6.3.0) */
+.pixel-window-stage.is-true-fullscreen {
+  padding: 0;
+  background: #000000;
+}
+
+.pixel-window-stage.is-true-fullscreen .pixel-device-chassis {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #000000;
+}
+
+.pixel-window-stage.is-true-fullscreen .pixel-device-chassis::before,
+.pixel-window-stage.is-true-fullscreen .pixel-device-chassis::after {
+  display: none;
+}
+
+.pixel-oled-screen.is-true-fullscreen {
+  border: 0;
+  border-radius: 0;
+  background: #000000;
+}
+
+.pixel-oled-screen.is-true-fullscreen .pixel-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+  padding: 0 14px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.84) 0%, rgba(0, 0, 0, 0) 100%);
+  border-bottom: 0;
+  cursor: default;
+  z-index: 28;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 200ms ease,
+    transform 200ms ease;
+}
+
+.pixel-oled-screen.is-true-fullscreen .pixel-top-bar.hud-hidden {
+  opacity: 0;
+  transform: translateY(-10px);
+  pointer-events: none;
+}
+
+.pixel-oled-screen.is-true-fullscreen .inline-stream-stage {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.pixel-oled-screen.is-true-fullscreen .inline-stream-canvas {
+  object-fit: contain;
+  border-radius: 0;
+}
+
+.pixel-oled-screen.is-true-fullscreen .pixel-bottom-nav {
+  display: none;
+}
+
+/* Machined Anodized Google Pixel 10 Pro Device Chassis */
+.pixel-device-chassis {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 38px;
+  padding: 7px;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--gb-accent) 42%, var(--gb-surface)) 0%,
+    color-mix(in srgb, var(--gb-surface) 88%, #0c0e13) 48%,
+    color-mix(in srgb, var(--gb-accent) 24%, #10131a) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--gb-accent) 36%, rgba(255, 255, 255, 0.22));
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.24),
+    0 4px 12px rgba(0, 0, 0, 0.36);
+  display: flex;
+  flex-direction: column;
+  transition:
+    background 240ms ease,
+    border-color 240ms ease;
+}
+
+/* Subtle Google Pixel Right-Edge Power & Volume Rocker Hardware Buttons */
+.pixel-device-chassis::before {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: 22%;
+  width: 3px;
+  height: 36px;
+  border-radius: 0 3px 3px 0;
+  background: color-mix(in srgb, var(--gb-accent) 48%, var(--gb-surface));
+  pointer-events: none;
+}
+
+.pixel-device-chassis::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: 31%;
+  width: 3px;
+  height: 66px;
+  border-radius: 0 3px 3px 0;
+  background: color-mix(in srgb, var(--gb-accent) 38%, var(--gb-surface));
+  pointer-events: none;
+}
+
+/* Inner Rounded Google Pixel OLED Screen */
+.pixel-oled-screen {
+  width: 100%;
+  height: 100%;
+  border-radius: 31px;
+  background: var(--gb-bg);
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  transition:
+    background-color 220ms ease,
+    color 220ms ease;
+}
+
+/* Top Google Pixel Status Bar + Camera Punch-Hole + Minimize & Close Controls */
+.pixel-top-bar {
+  position: relative;
+  height: 40px;
+  padding: 0 10px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+  background: color-mix(in srgb, var(--gb-bg) 92%, #000000);
+  border-bottom: 1px solid var(--gb-border);
+  cursor: grab;
+  z-index: 15;
+}
+
+.pixel-top-bar:active {
+  cursor: grabbing;
+}
+
+.pixel-top-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pixel-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gb-ok);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--gb-ok) 65%, transparent);
+  flex: none;
+}
+
+.pixel-status-dot.offline {
+  background: var(--gb-text-muted);
+  box-shadow: none;
+}
+
+.pixel-device-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--gb-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pixel-back-btn {
+  height: 27px;
+  padding: 0 10px 0 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--gb-accent) 42%, transparent);
+  background: color-mix(in srgb, var(--gb-accent) 18%, transparent);
+  color: var(--gb-text);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  flex: none;
+  transition:
+    background-color 130ms ease,
+    transform 90ms ease;
+}
+
+.pixel-back-btn:hover {
+  background: color-mix(in srgb, var(--gb-accent) 30%, transparent);
+}
+
+.pixel-back-btn:active {
+  transform: scale(0.96);
+}
+
+.pixel-active-app-name {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--gb-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Authentic Google Pixel Front-Camera Punch-Hole */
+.pixel-camera-lens {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #2b3548 0%, #0b0d12 55%, #050608 100%);
+  border: 1.2px solid rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}
+
+/* Familiar Windows Minimize (—) & Close (✕) Controls */
+.pixel-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.pixel-win-btn {
+  width: 28px;
+  height: 26px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--gb-text-muted);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.pixel-win-btn:hover {
+  background: var(--gb-tile-hover);
+  color: var(--gb-text);
+}
+
+.pixel-win-btn.close:hover {
+  background: #d93025;
+  color: #ffffff;
+}
+
+/* Launcher Content Area inside the OLED Screen */
+.pixel-launcher-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 6px;
+  gap: 10px;
+  position: relative;
+}
+
+/* Googlebook Top Search Pill + Circular Chevron Button */
+.search-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 6px 0 14px;
+  border-radius: 999px;
+  background: var(--gb-pill);
+  border: 1px solid var(--gb-border);
+  flex: none;
+  transition:
+    background-color 220ms ease,
+    border-color 160ms ease;
+}
+
+.search-pill:focus-within {
+  border-color: var(--gb-accent);
+}
+
+.search-icon {
+  width: 18px;
+  height: 18px;
+  color: var(--gb-text-muted);
+  flex: none;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--gb-text);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.search-input::placeholder {
+  color: var(--gb-text-muted);
+}
+
+.chevron-circle-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--gb-accent);
+  color: var(--gb-on-accent);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  transition:
+    transform 140ms ease,
+    filter 140ms ease;
+}
+
+.chevron-circle-btn:hover {
+  filter: brightness(1.07);
+}
+
+.chevron-circle-btn[aria-expanded="true"] {
+  transform: rotate(180deg);
+}
+
+.chevron-circle-btn:focus-visible,
+.pixel-back-btn:focus-visible,
+.pixel-win-btn:focus-visible,
+.pixel-nav-btn:focus-visible,
+.app-tile:focus-visible,
+.quick-tile:focus-visible,
+.drive-bar-chip:focus-visible,
+.primary-cta:focus-visible,
+.google-btn:focus-visible,
+.subtle-btn:focus-visible {
+  outline: 2px solid var(--gb-accent);
+  outline-offset: 2px;
+}
+
+.drive-bar-chip {
+  width: 100%;
+  min-height: 32px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--gb-accent) 36%, transparent);
+  background: color-mix(in srgb, var(--gb-accent) 16%, transparent);
+  color: var(--gb-text);
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-align: center;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 120ms ease;
+}
+
+.gbridge-drive-app-icon {
+  flex: none;
+  display: block;
+}
+
+.drive-bar-chip:hover {
+  background: color-mix(in srgb, var(--gb-accent) 26%, transparent);
+}
+
+.drive-bar-chip.pending {
+  border-color: rgba(255, 196, 107, 0.35);
+  background: rgba(255, 196, 107, 0.12);
+  color: #ffe0ad;
+}
+
+/* 4-Column Real Phone App Grid */
+.app-grid {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 4px;
+  padding: 6px 2px 10px;
+  align-content: start;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.app-tile {
+  border: 0;
+  background: transparent;
+  color: var(--gb-text);
+  border-radius: 16px;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font: inherit;
+  transition:
+    background-color 120ms ease,
+    transform 90ms ease;
+}
+
+.app-tile:hover {
+  background: var(--gb-tile-hover);
+}
+
+.app-tile:active {
+  transform: scale(0.96);
+}
+
+.app-icon-img {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+  background: var(--gb-surface);
+}
+
+.app-icon-fallback {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.32);
+}
+
+.app-label {
+  font-size: 0.74rem;
+  line-height: 1.25;
+  text-align: center;
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.empty-apps {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: var(--gb-text-muted);
+  padding: 40px 16px;
+  font-size: 0.86rem;
+}
+
+/* Inline Live 60fps Android App Screen inside the Google Pixel OLED Frame */
+.inline-stream-stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: #000000;
+  border-radius: 22px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  outline: none;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.inline-stream-canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  border-radius: inherit;
+  display: block;
+  touch-action: none;
+  cursor: pointer;
+}
+
+/* Google Lens / Circle-to-Search Visual Word & Multi-Line Text Selection Overlay */
+.lens-text-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  user-select: none;
+  touch-action: none;
+  cursor: text;
+  background: radial-gradient(
+    circle at 50% 24%,
+    rgba(138, 180, 248, 0.07) 0%,
+    rgba(6, 8, 14, 0.16) 100%
+  );
+}
+
+.lens-block-outline {
+  position: absolute;
+  border-radius: 6px;
+  border: 1px solid rgba(138, 180, 248, 0.32);
+  background: rgba(138, 180, 248, 0.07);
+  pointer-events: none;
+}
+
+.lens-word-chip {
+  position: absolute;
+  border-radius: 4px;
+  cursor: text;
+  transition:
+    background-color 70ms ease,
+    box-shadow 70ms ease;
+}
+
+.lens-word-chip:hover {
+  background: rgba(138, 180, 248, 0.22);
+}
+
+.lens-word-chip.selected {
+  background: rgba(138, 180, 248, 0.4);
+  box-shadow: 0 0 0 1px rgba(138, 180, 248, 0.76);
+}
+
+.lens-selection-handle {
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  background: var(--gb-accent);
+  border: 2px solid var(--gb-on-accent);
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.58);
+  cursor: ew-resize;
+  z-index: 11;
+}
+
+.lens-selection-handle.start {
+  border-radius: 50% 0 50% 50%;
+  transform: translate(-100%, 2px);
+}
+
+.lens-selection-handle.end {
+  border-radius: 0 50% 50% 50%;
+  transform: translate(0, 2px);
+}
+
+.lens-floating-toolbar {
+  position: absolute;
+  z-index: 14;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background: rgba(20, 24, 33, 0.96);
+  border: 1px solid color-mix(in srgb, var(--gb-accent) 50%, var(--gb-border));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.62);
+  max-width: calc(100% - 14px);
+}
+
+.lens-toolbar-btn {
+  height: 25px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--gb-border);
+  background: var(--gb-pill);
+  color: var(--gb-text);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lens-toolbar-btn.primary {
+  border: 0;
+  background: var(--gb-accent);
+  color: var(--gb-on-accent);
+  font-weight: 700;
+}
+
+.stream-loading-pill {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 88%;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(24, 28, 36, 0.92);
+  border: 1px solid var(--gb-border);
+  color: var(--gb-text);
+  font-size: 0.76rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+}
+
+.stream-spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-top-color: var(--gb-accent);
+  animation: gb-spin 0.8s linear infinite;
+  flex: none;
+}
+
+@keyframes gb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Automatic FLAG_SECURE (Banking / Biometric Sign-In) Explanation & 1-Click Pixel Handoff Card */
+.secure-screen-card {
+  position: absolute;
+  inset: auto 14px 16px 14px;
+  background: color-mix(in srgb, var(--gb-surface) 95%, #0c0e13);
+  border: 1px solid color-mix(in srgb, var(--gb-accent) 42%, var(--gb-border));
+  border-radius: 22px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.62);
+  z-index: 12;
+}
+
+.secure-screen-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: var(--gb-text);
+}
+
+.secure-screen-body {
+  margin: 0;
+  font-size: 0.77rem;
+  line-height: 1.42;
+  color: var(--gb-text-muted);
+}
+
+.secure-screen-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+/* Bottom Google Pixel Navigation & Gesture Bar */
+.pixel-bottom-nav {
+  height: 44px;
+  padding: 0 10px;
+  background: color-mix(in srgb, var(--gb-bg) 94%, #000000);
+  border-top: 1px solid var(--gb-border);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.pixel-nav-btn {
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--gb-text-muted);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    background-color 130ms ease,
+    color 130ms ease,
+    border-color 130ms ease;
+}
+
+.pixel-nav-btn:hover {
+  background: var(--gb-tile-hover);
+  color: var(--gb-text);
+}
+
+.pixel-nav-btn.primary {
+  background: color-mix(in srgb, var(--gb-accent) 16%, transparent);
+  border-color: color-mix(in srgb, var(--gb-accent) 34%, transparent);
+  color: var(--gb-text);
+}
+
+.pixel-nav-btn.primary:hover {
+  background: color-mix(in srgb, var(--gb-accent) 26%, transparent);
+}
+
+.pixel-gesture-footer {
+  height: 18px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.pixel-gesture-pill {
+  width: 104px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gb-text) 28%, transparent);
+}
+
+/* Compact Material You Quick Sheet */
+.quick-sheet {
+  background: var(--gb-surface);
+  border: 1px solid var(--gb-border);
+  border-radius: 20px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: none;
+}
+
+.quick-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+.quick-phone-name {
+  font-weight: 600;
+  font-size: 0.86rem;
+}
+
+.quick-substatus {
+  font-size: 0.73rem;
+  color: var(--gb-ok);
+}
+
+.quick-tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.quick-tile {
+  min-height: 44px;
+  border-radius: 14px;
+  border: 1px solid var(--gb-border);
+  background: var(--gb-bg);
+  color: var(--gb-text);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.quick-tile:hover {
+  background: var(--gb-surface-hover);
+}
+
+.quick-tile.accent {
+  background: color-mix(in srgb, var(--gb-accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--gb-accent) 38%, transparent);
+  color: var(--gb-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.quick-tile.danger {
+  color: var(--gb-danger);
+}
+
+.quick-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* First-Run Zero-Settings Welcome & Sign-In Screen */
+.welcome-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
+  text-align: center;
+  padding: 12px 10px;
+  gap: 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+
+.phone-glyph-badge {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: var(--gb-surface);
+  border: 1px solid var(--gb-border);
+  display: grid;
+  place-items: center;
+}
+
+.welcome-title {
+  margin: 0;
+  font-size: 1.18rem;
+  font-weight: 600;
+}
+
+.welcome-body {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--gb-text-muted);
+  max-width: 300px;
+}
+
+.cta-stack {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.primary-cta {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--gb-accent);
+  color: var(--gb-on-accent);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 9px 16px;
+  cursor: pointer;
+}
+
+.google-btn {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--gb-border);
+  background: #ffffff;
+  color: #1f1f1f;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  padding: 10px 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.subtle-btn {
+  min-height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--gb-border);
+  background: transparent;
+  color: var(--gb-text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.subtle-btn:hover {
+  color: var(--gb-text);
+  background: var(--gb-tile-hover);
+}
+
+.inline-box {
+  width: 100%;
+  background: var(--gb-surface);
+  border: 1px solid var(--gb-border);
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.inline-input {
+  width: 100%;
+  min-height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--gb-border);
+  background: var(--gb-bg);
+  color: var(--gb-text);
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.shield-pill {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(138, 180, 248, 0.16);
+  color: var(--gb-accent);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-size: 1rem;
+}
+
+.toast-banner {
+  background: #332b1a;
+  border: 1px solid rgba(255, 196, 107, 0.35);
+  color: #ffe0ad;
+  border-radius: 14px;
+  padding: 9px 12px;
+  font-size: 0.77rem;
+  flex: none;
+}
+
+/* One-Time QR & 6-Digit Code Streaming Overlay */
+.qr-overlay {
+  position: absolute;
+  inset: 10px;
+  background: color-mix(in srgb, var(--gb-bg) 98%, #000000);
+  border: 1px solid var(--gb-border);
+  border-radius: 24px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  text-align: center;
+  gap: 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  z-index: 20;
+}
+
+.qr-image {
+  width: 148px;
+  height: 148px;
+  border-radius: 14px;
+  background: #f4f7fc;
+  padding: 8px;
+}
+
+/* Local 60fps Android 16 Runtime Setup & APK Sync View inside the Pixel Frame */
+.runtime-setup-stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.runtime-card {
+  width: 100%;
+  background: var(--gb-surface);
+  border: 1px solid var(--gb-border);
+  border-radius: 22px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.runtime-card-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--gb-text);
+  line-height: 1.3;
+}
+
+.runtime-card-body {
+  margin: 0;
+  font-size: 0.79rem;
+  line-height: 1.46;
+  color: var(--gb-text-muted);
+}
+
+.runtime-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gb-text) 12%, transparent);
+  overflow: hidden;
+}
+
+.runtime-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--gb-accent);
+  transition: width 180ms ease;
+}
+
+.runtime-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--gb-text-muted);
+}
+
+/* Spacious 2-Step Onboarding Privacy Consent View & In-App Feedback / Legal Modals (v6.0.2) */
+.pixel-consent-step {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+  padding: 2px 2px 4px;
+}
+
+.pixel-consent-card {
+  width: 100%;
+  background: color-mix(in srgb, var(--gb-surface) 95%, transparent);
+  border: 1px solid var(--gb-border);
+  border-radius: 18px;
+  padding: 14px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
+}
+
+.pixel-consent-card.checked {
+  border-color: color-mix(in srgb, var(--gb-accent) 52%, var(--gb-border));
+  background: color-mix(in srgb, var(--gb-accent) 9%, var(--gb-surface));
+}
+
+.pixel-consent-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 0.85rem;
+  line-height: 1.48;
+  color: var(--gb-text);
+  cursor: pointer;
+}
+
+.pixel-consent-row input[type="checkbox"] {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--gb-accent);
+  flex: none;
+  cursor: pointer;
+}
+
+.pixel-consent-sub {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.79rem;
+  line-height: 1.46;
+  color: var(--gb-text-muted);
+}
+
+.pixel-inline-link,
+.pixel-link-btn {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--gb-accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pixel-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 8, 12, 0.76);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  z-index: 45;
+}
+
+.pixel-modal-card {
+  width: 100%;
+  max-height: 92%;
+  background: color-mix(in srgb, var(--gb-surface) 97%, #10131a);
+  border: 1px solid color-mix(in srgb, var(--gb-accent) 34%, var(--gb-border));
+  border-radius: 22px;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.62);
+  overflow-y: auto;
+}
+
+.pixel-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pixel-modal-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--gb-text);
+}
+
+.pixel-modal-close {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--gb-border);
+  background: transparent;
+  color: var(--gb-text-muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.pixel-modal-close:hover {
+  background: var(--gb-tile-hover);
+  color: var(--gb-text);
+}
+
+.pixel-feedback-kinds {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pixel-feedback-kind-pill {
+  flex: 1;
+  min-width: 78px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--gb-border);
+  background: var(--gb-pill);
+  color: var(--gb-text-muted);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pixel-feedback-kind-pill.active {
+  background: color-mix(in srgb, var(--gb-accent) 22%, var(--gb-pill));
+  border-color: var(--gb-accent);
+  color: var(--gb-text);
+}
+
+.pixel-feedback-textarea {
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  border-radius: 14px;
+  border: 1px solid var(--gb-border);
+  background: var(--gb-pill);
+  color: var(--gb-text);
+  padding: 10px 11px;
+  font: inherit;
+  font-size: 0.79rem;
+  line-height: 1.42;
+}
+
+.pixel-feedback-textarea:focus {
+  outline: 1.5px solid var(--gb-accent);
+}
+
+.pixel-feedback-meta-row,
+.pixel-feedback-attach-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.7rem;
+  color: var(--gb-text-muted);
+}
+
+.pixel-feedback-thumbs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pixel-feedback-thumb {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--gb-border);
+}
+
+.pixel-feedback-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pixel-feedback-thumb button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.72);
+  color: #ffffff;
+  font-size: 0.65rem;
+  cursor: pointer;
+}
+
+.pixel-feedback-disclosure {
+  font-size: 0.71rem;
+  line-height: 1.4;
+  color: var(--gb-text-muted);
+  background: var(--gb-pill);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.pixel-error-toast {
+  font-size: 0.74rem;
+  color: #ffb4ab;
+  background: rgba(147, 0, 10, 0.35);
+  border: 1px solid rgba(255, 180, 171, 0.4);
+  border-radius: 12px;
+  padding: 7px 10px;
+}
+
+.pixel-feedback-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.75rem;
+  background: color-mix(in srgb, var(--gb-accent) 14%, var(--gb-pill));
+  border: 1px solid color-mix(in srgb, var(--gb-accent) 42%, transparent);
+  border-radius: 14px;
+  padding: 9px 11px;
+}
+
+.pixel-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.pixel-primary-btn,
+.pixel-secondary-btn {
+  height: 33px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pixel-primary-btn {
+  border: none;
+  background: var(--gb-accent);
+  color: var(--gb-on-accent);
+}
+
+.pixel-primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pixel-secondary-btn {
+  border: 1px solid var(--gb-border);
+  background: var(--gb-pill);
+  color: var(--gb-text);
+}
+
+.pixel-legal-scroll {
+  max-height: 295px;
+  overflow-y: auto;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--gb-text-muted);
+  padding-right: 4px;
+}
+
+.pixel-legal-scroll h4 {
+  margin: 9px 0 4px 0;
+  font-size: 0.78rem;
+  color: var(--gb-text);
+}
+
+.pixel-legal-scroll p {
+  margin: 0 0 6px 0;
+}
+
+/* Floating Link-Open & File-Transfer Action Pill (v6.1.0) */
+.pixel-transfer-pill {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 46px;
+  z-index: 38;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--gb-surface) 97%, #0d1016);
+  border: 1px solid color-mix(in srgb, var(--gb-accent) 46%, var(--gb-border));
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.56);
+  font-size: 0.77rem;
+  color: var(--gb-text);
+}
+
+.pixel-transfer-pill-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.pixel-transfer-pill-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.pixel-transfer-action-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: var(--gb-accent);
+  color: var(--gb-on-accent);
+  font: inherit;
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pixel-transfer-action-btn.secondary {
+  background: var(--gb-pill);
+  color: var(--gb-text);
+  border: 1px solid var(--gb-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
