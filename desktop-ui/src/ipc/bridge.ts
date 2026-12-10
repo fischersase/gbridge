@@ -566,7 +566,7 @@ export function createDefaultDaemonBridge(
   return {
     async getStatus() {
       return {
-        app_version: "6.4.0",
+        app_version: "6.4.1",
         platform: "desktop",
         protocol_version: 2,
         device_id: "0123456789abcdef",
