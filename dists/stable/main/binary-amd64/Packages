@@ -1,0 +1,20 @@
+Package: gbridge
+Version: 6.5.5
+Architecture: amd64
+Maintainer: gbridge contributors <maintainers@gbridge.invalid>
+Installed-Size: 42324
+Depends: libc6, libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0, libayatana-appindicator3-1 | libappindicator3-1
+Recommends: fuse3
+Filename: pool/main/g/gbridge/gbridge_6.5.5_amd64.deb
+Size: 8775264
+MD5sum: 844fc03b24e0e38c742d1448a5048254
+SHA1: 44757794ecb8cf68a88740a0bbef7f52838ef045
+SHA256: de163cc74547437ec8982596e74aa62ce7c42d820fd0bfe516d56a55b34bb4b4
+Section: utils
+Priority: optional
+Homepage: https://github.com/fischersase/gbridge
+Description: Local Google Pixel continuity for Linux and Windows
+ End-to-end encrypted QUIC/mTLS 1.3 desktop app, daemon, and CLI providing
+ Virtual Phone Drive (FUSE3), 60 Hz Phone App Streaming, Universal Clipboard,
+ 2-way Screenshot Sync, and Google Account Auto-Pairing.
+
