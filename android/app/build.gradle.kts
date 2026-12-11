@@ -13,8 +13,8 @@ android {
         applicationId = "dev.gbridge.companion"
         minSdk = 33
         targetSdk = 36
-        versionCode = 29
-        versionName = "6.5.1"
+        versionCode = 30
+        versionName = "7.0.0"
         val webClientId =
             System
                 .getenv("GBRIDGE_GOOGLE_WEB_CLIENT_ID")

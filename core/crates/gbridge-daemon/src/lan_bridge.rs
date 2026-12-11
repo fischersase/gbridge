@@ -28,10 +28,13 @@ use ring::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::Mutex as AsyncMutex;
 use zeroize::Zeroize;
+
+use crate::remote_transport::{
+    BridgeStream, RelayWsStream, RemoteRelayConfig, TransportMode, is_public_routable_ip,
+};
 
 pub const UDP_DISCOVERY_PORT: u16 = 42_420;
 pub const TCP_RPC_PORT: u16 = 42_421;
@@ -76,6 +79,16 @@ pub struct DiscoveredPhone {
     pub oidc_tag_hex: Option<String>,
     #[serde(default)]
     pub same_google_account: bool,
+    #[serde(default)]
+    pub stun_endpoint: Option<String>,
+    #[serde(default)]
+    pub relay_available: bool,
+    #[serde(default = "default_local_wifi_hint")]
+    pub transport_hint: String,
+}
+
+fn default_local_wifi_hint() -> String {
+    TransportMode::LocalWifi.as_str().to_owned()
 }
 
 /// Optional key-bound Google OIDC credentials sealed with `X25519 + HKDF-SHA256 + AES-256-GCM`
@@ -460,50 +473,50 @@ pub fn unpack_envelope(raw: &[u8]) -> Result<(String, Vec<u8>), String> {
     Ok((json_str, bin))
 }
 
-async fn write_wire_frame(stream: &mut TcpStream, kind: u8, body: &[u8]) -> Result<(), String> {
+async fn write_wire_frame(
+    stream: &mut BridgeStream,
+    kind: u8,
+    body: &[u8],
+) -> Result<(), String> {
     let total = 1usize.saturating_add(body.len());
     if total > MAX_FRAME_BYTES {
         return Err("frame exceeds maximum size".to_owned());
     }
-    let len_be = u32::try_from(total)
-        .map_err(|_| "frame overflow".to_owned())?
-        .to_be_bytes();
-    stream
-        .write_all(&len_be)
-        .await
-        .map_err(|e| format!("socket write failed: {e}"))?;
-    stream
-        .write_all(&[kind])
-        .await
-        .map_err(|e| format!("socket write failed: {e}"))?;
-    stream
-        .write_all(body)
-        .await
-        .map_err(|e| format!("socket write failed: {e}"))?;
-    stream
-        .flush()
-        .await
-        .map_err(|e| format!("socket flush failed: {e}"))
+    stream.write_wire_frame(kind, body).await
 }
 
-async fn read_wire_frame(stream: &mut TcpStream) -> Result<(u8, Vec<u8>), String> {
-    let mut len_buf = [0u8; 4];
-    stream
-        .read_exact(&mut len_buf)
-        .await
-        .map_err(|e| format!("socket read failed: {e}"))?;
-    let len = usize::try_from(u32::from_be_bytes(len_buf)).unwrap_or(0);
-    if len == 0 || len > MAX_FRAME_BYTES {
-        return Err(format!("invalid frame length: {len}"));
+async fn read_wire_frame(stream: &mut BridgeStream) -> Result<(u8, Vec<u8>), String> {
+    stream.read_wire_frame().await
+}
+
+async fn open_enrollment_stream(
+    host: &str,
+    tcp_port: u16,
+    relay_cfg: Option<&RemoteRelayConfig>,
+) -> Result<BridgeStream, String> {
+    let clean_host = host.trim();
+    let is_relay_sentinel = clean_host.starts_with("relay://");
+    if !is_relay_sentinel && !clean_host.is_empty() {
+        let addr = format!("{clean_host}:{tcp_port}");
+        let lan_timeout = if relay_cfg.is_some() {
+            Duration::from_millis(1_400)
+        } else {
+            RPC_TIMEOUT
+        };
+        if let Ok(Ok(tcp)) = tokio::time::timeout(lan_timeout, TcpStream::connect(&addr)).await {
+            let _ = tcp.set_nodelay(true);
+            return Ok(BridgeStream::Tcp(tcp));
+        } else if relay_cfg.is_none() {
+            return Err(format!("Verbindung zu {addr} fehlgeschlagen."));
+        }
     }
-    let mut payload = vec![0u8; len];
-    stream
-        .read_exact(&mut payload)
-        .await
-        .map_err(|e| format!("socket read body failed: {e}"))?;
-    let kind = payload[0];
-    let body = payload[1..].to_vec();
-    Ok((kind, body))
+    if let Some(rcfg) = relay_cfg {
+        let ws = RelayWsStream::connect(rcfg, Duration::from_secs(7)).await?;
+        return Ok(BridgeStream::RelayWs(ws));
+    }
+    Err(format!(
+        "Verbindung zu {clean_host}:{tcp_port} fehlgeschlagen."
+    ))
 }
 
 fn local_subnet_broadcast() -> Option<Ipv4Addr> {
@@ -597,6 +610,9 @@ pub fn discover_phones_on_port(
                             enroll_x25519_pub_hex,
                             oidc_tag_hex,
                             same_google_account: false,
+                            stun_endpoint: None,
+                            relay_available: false,
+                            transport_hint: TransportMode::LocalWifi.as_str().to_owned(),
                         });
                     }
                 }
@@ -725,6 +741,32 @@ pub async fn request_one_tap_enrollment(
     client_name: &str,
     oidc_credentials: Option<OidcEnrollCredentials<'_>>,
 ) -> Result<EnrollmentTicket, String> {
+    request_one_tap_enrollment_with_relay(
+        host,
+        tcp_port,
+        udp_port,
+        known_phone_pub_hex,
+        identity,
+        client_name,
+        oidc_credentials,
+        None,
+    )
+    .await
+}
+
+/// Same as [`request_one_tap_enrollment`], with optional Tier-3 Zero-Knowledge E2EE Relay fallback
+/// so zero-click Google Sign-In auto-pairing works across completely separate networks (`v7.0.0`).
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+pub async fn request_one_tap_enrollment_with_relay(
+    host: &str,
+    tcp_port: u16,
+    udp_port: u16,
+    known_phone_pub_hex: Option<&str>,
+    identity: &DeviceIdentity,
+    client_name: &str,
+    oidc_credentials: Option<OidcEnrollCredentials<'_>>,
+    relay_cfg: Option<&RemoteRelayConfig>,
+) -> Result<EnrollmentTicket, String> {
     let clean_host = host.trim();
     if clean_host.is_empty() {
         return Err("Bitte wähle dein Google Pixel aus.".to_owned());
@@ -811,11 +853,7 @@ pub async fn request_one_tap_enrollment(
         req_obj["oidc_sealed_hex"] = Value::String(sealed_hex);
     }
 
-    let addr = format!("{clean_host}:{tcp_port}");
-    let mut stream = tokio::time::timeout(RPC_TIMEOUT, TcpStream::connect(&addr))
-        .await
-        .map_err(|_| format!("Zeitüberschreitung beim Verbinden mit {addr}."))?
-        .map_err(|e| format!("Verbindung zu {addr} fehlgeschlagen: {e}"))?;
+    let mut stream = open_enrollment_stream(clean_host, tcp_port, relay_cfg).await?;
 
     write_wire_frame(
         &mut stream,
@@ -888,6 +926,14 @@ pub async fn poll_one_tap_enrollment(
     ticket: &EnrollmentTicket,
     identity: &DeviceIdentity,
 ) -> Result<Option<SavedLanPhoneSession>, String> {
+    poll_one_tap_enrollment_with_relay(ticket, identity, None).await
+}
+
+pub async fn poll_one_tap_enrollment_with_relay(
+    ticket: &EnrollmentTicket,
+    identity: &DeviceIdentity,
+    relay_cfg: Option<&RemoteRelayConfig>,
+) -> Result<Option<SavedLanPhoneSession>, String> {
     if let Some(done) = &ticket.immediately_approved {
         return Ok(Some(done.clone()));
     }
@@ -912,11 +958,7 @@ pub async fn poll_one_tap_enrollment(
         "sig_hex": to_hex(&sig),
     });
 
-    let addr = format!("{}:{}", ticket.host, ticket.tcp_port);
-    let mut stream = tokio::time::timeout(RPC_TIMEOUT, TcpStream::connect(&addr))
-        .await
-        .map_err(|_| "Smartphone nicht erreichbar.".to_owned())?
-        .map_err(|e| format!("Verbindung fehlgeschlagen: {e}"))?;
+    let mut stream = open_enrollment_stream(&ticket.host, ticket.tcp_port, relay_cfg).await?;
 
     write_wire_frame(
         &mut stream,
@@ -1010,10 +1052,11 @@ pub async fn enroll_with_optical_token(
     });
 
     let addr = format!("{}:{tcp_port}", host.trim());
-    let mut stream = tokio::time::timeout(RPC_TIMEOUT, TcpStream::connect(&addr))
+    let tcp = tokio::time::timeout(RPC_TIMEOUT, TcpStream::connect(&addr))
         .await
         .map_err(|_| "Smartphone nicht erreichbar.".to_owned())?
         .map_err(|e| format!("Verbindung fehlgeschlagen: {e}"))?;
+    let mut stream = BridgeStream::Tcp(tcp);
 
     write_wire_frame(
         &mut stream,
@@ -1088,18 +1131,21 @@ fn verify_approved_response(
 }
 
 struct ActiveV2Conn {
-    stream: TcpStream,
+    stream: BridgeStream,
     keys: V2SessionKeys,
     next_seq: u64,
 }
 
-/// Pooled, forward-secret `LanBridgeV2` client with automatic Wi-Fi IP roaming recovery.
+/// Pooled, forward-secret `LanBridgeV2` client with 3-tier automatic transport selection
+/// (`Local Wi-Fi` -> `Direct P2P` -> `Zero-Knowledge E2EE Relay`).
 pub struct LanPhoneClient {
     endpoint: StdMutex<(String, u16)>,
     phone_id: String,
     model_name: String,
     phone_ed25519_pub: [u8; 32],
     identity: Arc<DeviceIdentity>,
+    remote_relay: StdMutex<Option<RemoteRelayConfig>>,
+    active_transport: StdMutex<TransportMode>,
     conn: AsyncMutex<Option<ActiveV2Conn>>,
     stream_conn: AsyncMutex<Option<ActiveV2Conn>>,
     audio_conn: AsyncMutex<Option<ActiveV2Conn>>,
@@ -1139,12 +1185,37 @@ impl LanPhoneClient {
             model_name: saved.model_name.clone(),
             phone_ed25519_pub,
             identity,
+            remote_relay: StdMutex::new(None),
+            active_transport: StdMutex::new(if saved.host.starts_with("relay://") {
+                TransportMode::EncryptedRelay
+            } else {
+                TransportMode::LocalWifi
+            }),
             conn: AsyncMutex::new(None),
             stream_conn: AsyncMutex::new(None),
             audio_conn: AsyncMutex::new(None),
             input_conn: AsyncMutex::new(None),
             push_conn: AsyncMutex::new(None),
         })
+    }
+
+    pub fn set_remote_relay_config(&self, cfg: Option<RemoteRelayConfig>) {
+        if let Ok(mut g) = self.remote_relay.lock() {
+            *g = cfg;
+        }
+    }
+
+    #[must_use]
+    pub fn transport_mode(&self) -> TransportMode {
+        self.active_transport
+            .lock()
+            .map_or(TransportMode::LocalWifi, |g| *g)
+    }
+
+    fn set_transport_mode(&self, mode: TransportMode) {
+        if let Ok(mut g) = self.active_transport.lock() {
+            *g = mode;
+        }
     }
 
     #[must_use]
@@ -1177,36 +1248,78 @@ impl LanPhoneClient {
             .lock()
             .map_err(|_| "endpoint lock poisoned".to_owned())?
             .clone();
-        let addr = format!("{host}:{port}");
+        let relay_cfg = self.remote_relay.lock().ok().and_then(|g| g.clone());
+        let is_relay_sentinel = host.starts_with("relay://");
 
-        let mut stream = if let Ok(Ok(s)) =
-            tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(&addr)).await
-        {
-            s
-        } else {
-            // Attempt zero-PII UDP re-discovery in case the Pixel roamed to a new DHCP IP:
-            let expected_hex = to_hex(&self.phone_ed25519_pub);
-            let rediscovered = tokio::task::spawn_blocking(move || {
-                discover_phones_on_lan(Duration::from_millis(650))
-                    .into_iter()
-                    .find(|p| p.ed25519_pub_hex.eq_ignore_ascii_case(&expected_hex))
-            })
-            .await
-            .ok()
-            .flatten();
+        let mut stream: Option<BridgeStream> = None;
 
-            if let Some(found) = rediscovered {
-                self.update_endpoint(found.host.clone(), found.tcp_port);
-                let new_addr = format!("{}:{}", found.host, found.tcp_port);
-                tokio::time::timeout(Duration::from_secs(3), TcpStream::connect(&new_addr))
-                    .await
-                    .map_err(|_| "Pixel im WLAN nicht erreichbar".to_owned())?
-                    .map_err(|e| format!("Verbindung zu {new_addr} fehlgeschlagen: {e}"))?
+        // Tier 1: Local Wi-Fi Direct TCP (< 2 ms, $0 traffic)
+        if !is_relay_sentinel && !host.is_empty() {
+            let addr = format!("{host}:{port}");
+            let lan_timeout = if relay_cfg.is_some() {
+                Duration::from_millis(950)
             } else {
-                return Err(format!("Pixel unter {addr} momentan nicht erreichbar"));
+                Duration::from_secs(2)
+            };
+            if let Ok(Ok(s)) = tokio::time::timeout(lan_timeout, TcpStream::connect(&addr)).await {
+                self.set_transport_mode(TransportMode::LocalWifi);
+                stream = Some(BridgeStream::Tcp(s));
+            } else {
+                // Attempt zero-PII UDP re-discovery in case the Pixel roamed to a new DHCP IP:
+                let expected_hex = to_hex(&self.phone_ed25519_pub);
+                let rediscovered = tokio::task::spawn_blocking(move || {
+                    discover_phones_on_lan(Duration::from_millis(500))
+                        .into_iter()
+                        .find(|p| p.ed25519_pub_hex.eq_ignore_ascii_case(&expected_hex))
+                })
+                .await
+                .ok()
+                .flatten();
+
+                if let Some(found) = rediscovered {
+                    self.update_endpoint(found.host.clone(), found.tcp_port);
+                    let new_addr = format!("{}:{}", found.host, found.tcp_port);
+                    if let Ok(Ok(s)) =
+                        tokio::time::timeout(Duration::from_secs(2), TcpStream::connect(&new_addr))
+                            .await
+                    {
+                        self.set_transport_mode(TransportMode::LocalWifi);
+                        stream = Some(BridgeStream::Tcp(s));
+                    }
+                }
             }
-        };
-        let _ = stream.set_nodelay(true);
+        }
+
+        // Tier 2: Direct Internet P2P (when STUN public IP is directly reachable on tcp_port)
+        if stream.is_none()
+            && let Some(rcfg) = relay_cfg.as_ref()
+            && let Some(stun_ep) = rcfg.phone_stun_endpoint.as_deref()
+            && let Ok(parsed_addr) = stun_ep.parse::<SocketAddr>()
+            && is_public_routable_ip(parsed_addr.ip())
+        {
+            let p2p_target = SocketAddr::new(parsed_addr.ip(), port);
+            if let Ok(Ok(s)) =
+                tokio::time::timeout(Duration::from_millis(550), TcpStream::connect(p2p_target))
+                    .await
+            {
+                self.set_transport_mode(TransportMode::DirectP2p);
+                stream = Some(BridgeStream::Tcp(s));
+            }
+        }
+
+        // Tier 3: Zero-Knowledge E2EE WebSocket Relay fallback (100% reachable across 5G / CGNAT)
+        if stream.is_none()
+            && let Some(rcfg) = relay_cfg.as_ref()
+        {
+            let ws = RelayWsStream::connect(rcfg, Duration::from_secs(6)).await?;
+            self.set_transport_mode(TransportMode::EncryptedRelay);
+            stream = Some(BridgeStream::RelayWs(ws));
+        }
+
+        let mut stream = stream.ok_or_else(|| {
+            format!("Pixel unter {host}:{port} momentan weder lokal noch remote erreichbar")
+        })?;
+        stream.set_nodelay(true);
 
         let rng = SystemRandom::new();
         let eph_priv = EphemeralPrivateKey::generate(&X25519, &rng)
@@ -2750,9 +2863,10 @@ mod tests {
 
         let srv = tokio::spawn(async move {
             loop {
-                let Ok((mut sock, _)) = listener.accept().await else {
+                let Ok((raw_sock, _)) = listener.accept().await else {
                     break;
                 };
+                let mut sock = BridgeStream::Tcp(raw_sock);
                 let phone = Arc::clone(&phone_for_srv);
                 let pinned = Arc::clone(&pinned_for_srv);
                 tokio::spawn(async move {
@@ -3030,5 +3144,223 @@ mod tests {
         assert_eq!(std::fs::read(&split_paths[1]).unwrap(), b"APK_ARM64");
 
         srv.abort();
+    }
+
+    #[tokio::test]
+    #[allow(clippy::too_many_lines)]
+    async fn zero_knowledge_websocket_relay_e2ee_roundtrip_exposes_zero_plaintext() {
+        use base64::Engine as _;
+        use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, digest};
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        async fn read_ws_bin(s: &mut TcpStream) -> Vec<u8> {
+            let mut h = [0u8; 2];
+            s.read_exact(&mut h).await.unwrap();
+            let masked = (h[1] & 0x80) != 0;
+            let len = match h[1] & 0x7F {
+                126 => {
+                    let mut b = [0u8; 2];
+                    s.read_exact(&mut b).await.unwrap();
+                    usize::from(u16::from_be_bytes(b))
+                }
+                127 => {
+                    let mut b = [0u8; 8];
+                    s.read_exact(&mut b).await.unwrap();
+                    usize::try_from(u64::from_be_bytes(b)).unwrap()
+                }
+                n => usize::from(n),
+            };
+            let mut mask = [0u8; 4];
+            if masked {
+                s.read_exact(&mut mask).await.unwrap();
+            }
+            let mut data = vec![0u8; len];
+            s.read_exact(&mut data).await.unwrap();
+            if masked {
+                for (i, b) in data.iter_mut().enumerate() {
+                    *b ^= mask[i & 3];
+                }
+            }
+            data
+        }
+
+        async fn write_ws_bin(s: &mut TcpStream, data: &[u8]) {
+            let mut out = vec![0x82u8];
+            if data.len() < 126 {
+                out.push(u8::try_from(data.len()).unwrap());
+            } else {
+                out.push(126);
+                out.extend_from_slice(&u16::try_from(data.len()).unwrap().to_be_bytes());
+            }
+            out.extend_from_slice(data);
+            s.write_all(&out).await.unwrap();
+            s.flush().await.unwrap();
+        }
+
+        let phone_id_obj = Arc::new(DeviceIdentity::generate().unwrap());
+        let pc_id = Arc::new(DeviceIdentity::generate().unwrap());
+        let observed_relay_frames = Arc::new(StdMutex::new(Vec::<Vec<u8>>::new()));
+        let observed_clone = Arc::clone(&observed_relay_frames);
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        let srv_phone_id = Arc::clone(&phone_id_obj);
+        let srv = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut req_buf = Vec::new();
+            let mut byte = [0u8; 1];
+            while !req_buf.ends_with(b"\r\n\r\n") {
+                sock.read_exact(&mut byte).await.unwrap();
+                req_buf.push(byte[0]);
+            }
+            let req_str = String::from_utf8(req_buf).unwrap();
+            assert!(req_str.contains("Authorization: Bearer test-remote-token-12345678"));
+            let ws_key = req_str
+                .lines()
+                .find_map(|l| {
+                    let (k, v) = l.split_once(':')?;
+                    k.trim()
+                        .eq_ignore_ascii_case("sec-websocket-key")
+                        .then(|| v.trim().to_owned())
+                })
+                .unwrap();
+            let accept = B64.encode(digest(
+                &SHA1_FOR_LEGACY_USE_ONLY,
+                format!("{ws_key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes(),
+            ));
+            let resp = format!(
+                "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+            );
+            sock.write_all(resp.as_bytes()).await.unwrap();
+
+            // 1. Receive FRAME_V2_HELLO over WebSocket relay
+            let hello_raw = read_ws_bin(&mut sock).await;
+            observed_clone.lock().unwrap().push(hello_raw.clone());
+            assert_eq!(hello_raw[0], FRAME_V2_HELLO);
+            let body = &hello_raw[1..];
+            let c_ed: [u8; 32] = body[0..32].try_into().unwrap();
+            let c_eph: [u8; 32] = body[32..64].try_into().unwrap();
+            let c_rnd: [u8; 16] = body[64..80].try_into().unwrap();
+
+            let rng = SystemRandom::new();
+            let s_eph_priv = EphemeralPrivateKey::generate(&X25519, &rng).unwrap();
+            let s_eph_pub: [u8; 32] = s_eph_priv
+                .compute_public_key()
+                .unwrap()
+                .as_ref()
+                .try_into()
+                .unwrap();
+            let mut s_rnd = [0u8; 16];
+            rng.fill(&mut s_rnd).unwrap();
+            let s_ed = *srv_phone_id.public_key();
+            let mut tr = Vec::new();
+            tr.extend_from_slice(DOMAIN_SERVER_HELLO);
+            tr.extend_from_slice(&c_ed);
+            tr.extend_from_slice(&s_ed);
+            tr.extend_from_slice(&c_eph);
+            tr.extend_from_slice(&s_eph_pub);
+            tr.extend_from_slice(&c_rnd);
+            tr.extend_from_slice(&s_rnd);
+            let s_sig = srv_phone_id.sign(&tr).unwrap();
+            let mut sh_frame = vec![FRAME_V2_SERVER_HELLO];
+            sh_frame.extend_from_slice(&s_ed);
+            sh_frame.extend_from_slice(&s_eph_pub);
+            sh_frame.extend_from_slice(&s_rnd);
+            sh_frame.extend_from_slice(&s_sig);
+            write_ws_bin(&mut sock, &sh_frame).await;
+
+            let keys = ring::agreement::agree_ephemeral(
+                s_eph_priv,
+                &UnparsedDhKey::new(&X25519, c_eph),
+                |shared| {
+                    let dh: [u8; 32] = shared.try_into().unwrap();
+                    Ok::<_, ()>(derive_v2_session_keys(&dh, &c_rnd, &s_rnd, &c_ed, &s_ed))
+                },
+            )
+            .unwrap()
+            .unwrap();
+
+            // 2. Receive encrypted FRAME_V2_DATA (`get_info`) over WebSocket relay
+            let data_raw = read_ws_bin(&mut sock).await;
+            observed_clone.lock().unwrap().push(data_raw.clone());
+            assert_eq!(data_raw[0], FRAME_V2_DATA);
+            let plain = open_counter_gcm(
+                &keys.c2s_key,
+                &keys.c2s_salt,
+                0,
+                DIR_CLIENT_TO_SERVER,
+                &c_ed,
+                &data_raw[1..],
+            )
+            .unwrap();
+            let (hdr, _) = unpack_envelope(&plain).unwrap();
+            assert!(hdr.contains("get_info"));
+
+            let resp_plain = pack_envelope(
+                &json!({
+                    "ok": true,
+                    "model_name": "Google Pixel 10 Pro",
+                    "battery_percent": 88,
+                    "charging": false,
+                    "network_label": "5G",
+                    "dnd_enabled": false,
+                    "storage_granted": true,
+                    "stream_ready": true,
+                    "input_ready": true
+                })
+                .to_string(),
+                &[],
+            );
+            let sealed_resp = seal_counter_gcm(
+                &keys.s2c_key,
+                &keys.s2c_salt,
+                0,
+                DIR_SERVER_TO_CLIENT,
+                &c_ed,
+                &resp_plain,
+            )
+            .unwrap();
+            let mut resp_frame = vec![FRAME_V2_DATA];
+            resp_frame.extend_from_slice(&sealed_resp);
+            observed_clone.lock().unwrap().push(resp_frame.clone());
+            write_ws_bin(&mut sock, &resp_frame).await;
+        });
+
+        let saved = SavedLanPhoneSession {
+            host: "relay://a1b2c3d4e5f60708".to_owned(),
+            tcp_port: TCP_RPC_PORT,
+            phone_id: "a1b2c3d4e5f60708".to_owned(),
+            model_name: "Google Pixel 10 Pro".to_owned(),
+            phone_ed25519_pub_hex: to_hex(phone_id_obj.public_key()),
+        };
+        let client = LanPhoneClient::from_saved(&saved, pc_id).unwrap();
+        client.set_remote_relay_config(Some(RemoteRelayConfig {
+            control_plane_url: format!("http://127.0.0.1:{port}"),
+            bearer_token: "test-remote-token-12345678".to_owned(),
+            target_device_id: "a1b2c3d4e5f60708".to_owned(),
+            phone_stun_endpoint: None,
+        }));
+
+        let info = client.get_info().await.expect("remote relay get_info");
+        assert_eq!(info.battery_percent, 88);
+        assert_eq!(info.network_label, "5G");
+        assert_eq!(client.transport_mode(), TransportMode::EncryptedRelay);
+
+        // Zero-Knowledge guarantee: relay server observed ZERO plaintext RPC strings!
+        {
+            let frames = observed_relay_frames.lock().unwrap();
+            assert!(frames.len() >= 3);
+            for raw in frames.iter() {
+                let lossy = String::from_utf8_lossy(raw);
+                assert!(!lossy.contains("get_info"), "relay saw plaintext op name!");
+                assert!(
+                    !lossy.contains("Google Pixel 10 Pro"),
+                    "relay saw plaintext model!"
+                );
+            }
+        }
+
+        srv.await.unwrap();
     }
 }

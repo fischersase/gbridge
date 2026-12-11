@@ -22,6 +22,7 @@ import {
   type StreamSessionInfo,
   type SystemThemePalette,
   type TransferNotice,
+  type TransportStatus,
   type UpdateInfo,
   createDefaultDaemonBridge,
 } from "./ipc/bridge";
@@ -185,6 +186,7 @@ export function App({ initialLocale, bridge }: AppProps) {
   const [drive, setDrive] = useState<DriveStatus | null>(null);
   const [needsWinFspInstall, setNeedsWinFspInstall] = useState(false);
   const [hub, setHub] = useState<HubSnapshot | null>(null);
+  const [transportStatus, setTransportStatus] = useState<TransportStatus | null>(null);
 
   const [bannerText, setBannerText] = useState<string | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
@@ -309,6 +311,10 @@ export function App({ initialLocale, bridge }: AppProps) {
       if (nextStatus.paired_peers.length > 0) {
         const loadedApps = await activeBridge.listApps("", false);
         if (active) setApps(loadedApps);
+        if (activeBridge.getTransportStatus) {
+          const ts = await activeBridge.getTransportStatus().catch(() => null);
+          if (active && ts) setTransportStatus(ts);
+        }
       } else if (nextGoogle.signed_in) {
         const found = await activeBridge.discoverLanPhones();
         if (active) setDiscoveredPhones(found);
@@ -318,6 +324,29 @@ export function App({ initialLocale, bridge }: AppProps) {
       active = false;
     };
   }, [activeBridge]);
+
+  // Poll live connection transport tier (Local Wi-Fi / Direct P2P / Encrypted Relay)
+  useEffect(() => {
+    if (!pairedPeer || typeof activeBridge.getTransportStatus !== "function") {
+      setTransportStatus(null);
+      return undefined;
+    }
+    let cancelled = false;
+    const pollTransport = async () => {
+      try {
+        const ts = await activeBridge.getTransportStatus!();
+        if (!cancelled) setTransportStatus(ts);
+      } catch {
+        // Ignore transient IPC error
+      }
+    };
+    void pollTransport();
+    const timer = window.setInterval(() => void pollTransport(), 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeBridge, pairedPeer]);
 
   // Automatic GitHub Releases update check (3.5s after startup + every 6h, matching Aura's popup)
   useEffect(() => {
@@ -1287,9 +1316,33 @@ export function App({ initialLocale, bridge }: AppProps) {
                 <>
                   <span
                     className={`pixel-status-dot${pairedPeer ? "" : " offline"}`}
+                    title={
+                      pairedPeer
+                        ? `${modelLabel} • ${transportStatus?.transport_label || "Local Wi-Fi"}`
+                        : "gbridge"
+                    }
                     aria-hidden="true"
                   />
-                  <span className="pixel-device-badge">{pairedPeer ? modelLabel : "gbridge"}</span>
+                  <span
+                    className="pixel-device-badge"
+                    title={
+                      pairedPeer
+                        ? `${modelLabel} • ${transportStatus?.transport_label || "Local Wi-Fi"}`
+                        : "gbridge"
+                    }
+                  >
+                    {pairedPeer ? modelLabel : "gbridge"}
+                  </span>
+                  {pairedPeer &&
+                    (transportStatus?.active_mode === "encrypted_relay" ||
+                      transportStatus?.active_mode === "direct_p2p") && (
+                      <span
+                        className="pixel-transport-pill"
+                        title={`End-to-end encrypted via ${transportStatus.transport_label}`}
+                      >
+                        {transportStatus.active_mode === "direct_p2p" ? "P2P" : "Relay"}
+                      </span>
+                    )}
                 </>
               )}
             </div>
@@ -1433,7 +1486,7 @@ export function App({ initialLocale, bridge }: AppProps) {
                   className={`pixel-win-btn pixel-profile-btn${profileMenuOpen ? " is-active" : ""}`}
                   aria-label="Profile & Settings"
                   aria-expanded={profileMenuOpen}
-                  title={`Profile & Settings (gbridge v${status?.app_version || "6.5.6"})`}
+                  title={`Profile & Settings (gbridge v${status?.app_version || "7.0.0"})`}
                   onClick={() => {
                     setQuickOpen(false);
                     setProfileMenuOpen((v) => !v);
@@ -2463,7 +2516,7 @@ export function App({ initialLocale, bridge }: AppProps) {
 
                 <div className="pixel-profile-footer">
                   <span data-testid="profile-app-version">
-                    gbridge v{status?.app_version || "6.5.6"}
+                    gbridge v{status?.app_version || "7.0.0"}
                   </span>
                   <span>MIT Open Source</span>
                 </div>

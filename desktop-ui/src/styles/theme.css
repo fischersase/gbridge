@@ -304,6 +304,19 @@ body,
   text-overflow: ellipsis;
 }
 
+.pixel-transport-pill {
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--gb-accent);
+  background: color-mix(in srgb, var(--gb-accent) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--gb-accent) 34%, transparent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .pixel-back-btn {
   height: 27px;
   padding: 0 10px 0 8px;

@@ -846,4 +846,33 @@ describe("gbridge v5.0.0 Zero-Click Single-Window Phone App Frame & 1-Click Goog
     expect(approvalSpy).not.toHaveBeenCalled();
     expect(screen.queryByText(/Pixel 8 Pro/i)).toBeNull();
   });
+
+  it("displays the subtle Encrypted Relay transport badge when connected remotely over 5G / separate Wi-Fi", async () => {
+    const base = createDefaultDaemonBridge();
+    base.getStatus = vi.fn().mockResolvedValue({
+      app_version: "7.0.0",
+      platform: "linux",
+      protocol_version: 2,
+      device_id: "pc-remote-test",
+      pairing_in_progress: false,
+      paired_peers: [
+        {
+          device_id: "a1b2c3d4e5f60708",
+          fingerprint_hex: "aa".repeat(32),
+          display_name: "Google Pixel 10 Pro",
+        },
+      ],
+    });
+    base.getTransportStatus = vi.fn().mockResolvedValue({
+      active_mode: "encrypted_relay",
+      transport_label: "Encrypted Relay",
+      usb_cable_connected: false,
+      throughput_mbps: 80,
+      seamless_migrations: 0,
+    });
+
+    render(<App bridge={base} />);
+    const pill = await screen.findByText("Relay");
+    expect(pill.getAttribute("title")).toContain("Encrypted Relay");
+  });
 });

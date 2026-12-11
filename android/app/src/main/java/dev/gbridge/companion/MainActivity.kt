@@ -681,14 +681,43 @@ private fun ZeroSettingsPixelScreen(bridgeDispatcher: LanBridgeDispatcher) {
 
                 val activeEmail = googleEmail
                 if (activeEmail != null) {
+                    val hasRemoteToken =
+                        RemoteRelayTokenStore.hasValidToken(vault, bridgeDispatcher.googleAccountSub())
+                    val remoteOnline = LanBridgeRuntime.isRemoteRelayConnected()
                     Text(
                         text = stringResource(id = R.string.google_signed_in_badge, activeEmail),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    Text(
+                        text =
+                            when {
+                                remoteOnline -> "Remote access active (Encrypted Relay • 5G & any Wi-Fi)"
+                                hasRemoteToken -> "Connecting to Encrypted Relay…"
+                                else -> "Tap below once to enable 5G / Remote Wi-Fi access"
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color =
+                            if (remoteOnline) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                    )
+                    if (!hasRemoteToken) {
+                        Button(
+                            enabled = !signingInGoogle,
+                            onClick = launchGoogleSignIn,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(text = "Enable Remote Access (5G / Any Wi-Fi)")
+                        }
+                    }
                     OutlinedButton(
                         onClick = {
                             bridgeDispatcher.setGoogleAccount(null, null)
+                            RemoteRelayTokenStore.clear(vault)
+                            LanBridgeRuntime.notifyRemoteRelayCredentialsUpdated()
                             googleEmail = null
                         },
                     ) {
@@ -1095,6 +1124,8 @@ private fun ZeroSettingsPixelScreen(bridgeDispatcher: LanBridgeDispatcher) {
                     OutlinedButton(
                         onClick = {
                             bridgeDispatcher.setGoogleAccount(null, null)
+                            RemoteRelayTokenStore.clear(vault)
+                            LanBridgeRuntime.notifyRemoteRelayCredentialsUpdated()
                             googleEmail = null
                             launchGoogleSignIn()
                         },
