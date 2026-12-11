@@ -820,4 +820,30 @@ describe("gbridge v5.0.0 Zero-Click Single-Window Phone App Frame & 1-Click Goog
       expect(document.documentElement.style.colorScheme).toBe("dark");
     });
   });
+
+  it("never sends a pairing request to a foreign household phone (same_google_account === false) after Google Sign-In", async () => {
+    const base = createDefaultDaemonBridge();
+    base.discoverLanPhones = vi.fn().mockResolvedValue([
+      {
+        host: "192.168.178.55",
+        tcp_port: 42421,
+        device_id: "deadbeef11223344",
+        ed25519_pub_hex: "33".repeat(32),
+        model_name: "Google Pixel 8 Pro",
+        enroll_x25519_pub_hex: "44".repeat(32),
+        same_google_account: false,
+      },
+    ]);
+    const approvalSpy = vi.spyOn(base, "requestPhoneApproval");
+
+    render(<App bridge={base} />);
+    const signInBtn = await screen.findByRole("button", { name: "Sign in with Google" });
+    fireEvent.click(signInBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Google Account active/i)).toBeTruthy();
+    });
+    expect(approvalSpy).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Pixel 8 Pro/i)).toBeNull();
+  });
 });
