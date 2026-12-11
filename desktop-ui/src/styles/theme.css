@@ -66,15 +66,15 @@ body,
 
 .pixel-oled-screen.is-streaming {
   border-radius: 28px;
-  background: #08090d;
+  background: var(--gb-bg);
 }
 
 .pixel-oled-screen.is-streaming .pixel-top-bar {
   height: 36px;
   padding: 0 6px 0 8px;
   gap: 4px;
-  background: #08090d;
-  border-bottom: 0;
+  background: var(--gb-bg);
+  border-bottom: 1px solid var(--gb-border);
 }
 
 .pixel-oled-screen.is-streaming .pixel-camera-lens {
@@ -114,8 +114,8 @@ body,
   height: 38px;
   padding: 0 8px;
   gap: 4px;
-  background: #08090d;
-  border-top: 0;
+  background: var(--gb-bg);
+  border-top: 1px solid var(--gb-border);
 }
 
 .pixel-oled-screen.is-streaming .pixel-nav-btn {
@@ -1810,30 +1810,81 @@ body,
 .pixel-profile-actions {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 6px;
 }
 
 .pixel-profile-item {
   width: 100%;
-  text-align: left;
-  border: 0;
-  border-radius: 10px;
-  padding: 7px 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--gb-border);
+  border-radius: 12px;
+  padding: 8px 11px;
   font: inherit;
   font-size: 0.76rem;
-  font-weight: 500;
-  background: transparent;
+  font-weight: 600;
+  background: var(--gb-pill);
   color: var(--gb-text);
   cursor: pointer;
-  transition: background 0.14s ease;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    transform 0.1s ease;
 }
 
 .pixel-profile-item:hover {
-  background: var(--gb-tile-hover);
+  background: var(--gb-surface-hover);
+  border-color: color-mix(in srgb, var(--gb-accent) 45%, var(--gb-border));
+}
+
+.pixel-profile-item:active {
+  transform: scale(0.985);
+}
+
+.pixel-profile-item.update-cta {
+  background: var(--gb-accent);
+  color: var(--gb-on-accent);
+  border-color: transparent;
+}
+
+.pixel-profile-item.update-cta:hover {
+  filter: brightness(1.06);
+  background: var(--gb-accent);
 }
 
 .pixel-profile-item.danger {
-  color: #f28b82;
+  color: #e5534b;
+  background: color-mix(in srgb, #e5534b 10%, var(--gb-pill));
+  border-color: color-mix(in srgb, #e5534b 28%, var(--gb-border));
+}
+
+.pixel-profile-item.danger:hover {
+  background: color-mix(in srgb, #e5534b 18%, var(--gb-pill));
+}
+
+/* Crisp Porcelain-Silver Light Mode Chrome */
+html[data-theme="light"] .pixel-device-chassis {
+  background: linear-gradient(155deg, #e7edf8 0%, #d7dfee 50%, #c9d3e5 100%);
+  border-color: rgba(18, 24, 36, 0.16);
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.78),
+    0 6px 16px rgba(18, 24, 36, 0.18);
+}
+
+html[data-theme="light"] .pixel-oled-screen {
+  border-color: rgba(18, 24, 36, 0.14);
+}
+
+html[data-theme="light"] .pixel-top-bar,
+html[data-theme="light"] .pixel-bottom-nav,
+html[data-theme="light"] .pixel-gesture-footer {
+  background: var(--gb-bg);
+}
+
+html[data-theme="light"] .pixel-gesture-pill {
+  background: rgba(23, 28, 38, 0.24);
 }
 
 .pixel-profile-footer {

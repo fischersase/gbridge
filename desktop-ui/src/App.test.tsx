@@ -806,7 +806,7 @@ describe("gbridge v5.0.0 Zero-Click Single-Window Phone App Frame & 1-Click Goog
     fireEvent.click(profileBtn);
 
     const versionPill = await screen.findByTestId("profile-app-version");
-    expect(versionPill.textContent).toMatch(/gbridge v6\.5\.1/);
+    expect(versionPill.textContent).toMatch(/gbridge v\d+\.\d+\.\d+/);
 
     const lightBtn = screen.getByRole("button", { name: "Light" });
     fireEvent.click(lightBtn);

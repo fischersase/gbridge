@@ -67,6 +67,7 @@ function applySystemThemeToDocument(
   }
   const root = document.documentElement;
   if (mode === "light") {
+    root.dataset.theme = "light";
     root.style.setProperty("--gb-bg", "#f4f6fb");
     root.style.setProperty("--gb-surface", "#ffffff");
     root.style.setProperty("--gb-surface-hover", "#edf1f8");
@@ -81,6 +82,7 @@ function applySystemThemeToDocument(
     return;
   }
   if (mode === "dark") {
+    root.dataset.theme = "dark";
     root.style.setProperty("--gb-bg", "#1d2027");
     root.style.setProperty("--gb-surface", "#282d37");
     root.style.setProperty("--gb-surface-hover", "#323846");
@@ -94,6 +96,7 @@ function applySystemThemeToDocument(
     root.style.colorScheme = "dark";
     return;
   }
+  root.dataset.theme = pal.light_mode ? "light" : "dark";
   root.style.setProperty("--gb-bg", pal.bg_hex);
   root.style.setProperty("--gb-surface", pal.surface_hex);
   root.style.setProperty("--gb-surface-hover", pal.surface_hover_hex);
@@ -1432,7 +1435,7 @@ export function App({ initialLocale, bridge }: AppProps) {
                   className={`pixel-win-btn pixel-profile-btn${profileMenuOpen ? " is-active" : ""}`}
                   aria-label="Profile & Settings"
                   aria-expanded={profileMenuOpen}
-                  title={`Profile & Settings (gbridge v${status?.app_version || "6.5.1"})`}
+                  title={`Profile & Settings (gbridge v${status?.app_version || "6.5.2"})`}
                   onClick={() => {
                     setQuickOpen(false);
                     setProfileMenuOpen((v) => !v);
@@ -2407,7 +2410,7 @@ export function App({ initialLocale, bridge }: AppProps) {
                 <div className="pixel-profile-actions">
                   <button
                     type="button"
-                    className="pixel-profile-item"
+                    className="pixel-profile-item update-cta"
                     onClick={async () => {
                       setProfileMenuOpen(false);
                       if (typeof activeBridge.checkForUpdate !== "function") return;
@@ -2423,6 +2426,15 @@ export function App({ initialLocale, bridge }: AppProps) {
                       }
                     }}
                   >
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path
+                        d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 2.8v2.7h-2.7"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
                     <span>Check for updates</span>
                   </button>
                   <button
@@ -2451,7 +2463,7 @@ export function App({ initialLocale, bridge }: AppProps) {
 
                 <div className="pixel-profile-footer">
                   <span data-testid="profile-app-version">
-                    gbridge v{status?.app_version || "6.5.1"}
+                    gbridge v{status?.app_version || "6.5.2"}
                   </span>
                   <span>MIT Open Source</span>
                 </div>

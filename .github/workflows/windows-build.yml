@@ -98,11 +98,11 @@ jobs:
           if (-not (Test-Path $makensis)) {
             choco install nsis -y --no-progress
           }
-          & $makensis /DPRODUCT_VERSION=6.5.1 packaging\windows\gbridge-Setup.nsi
+          & $makensis /DPRODUCT_VERSION=6.5.2 packaging\windows\gbridge-Setup.nsi
           if (-not (Test-Path "dist\gbridge-Setup.exe")) {
             throw "gbridge-Setup.exe was not generated"
           }
-          & .\packaging\windows\build-msix.ps1 -Version "6.5.1.0" -DesktopExePath "..\..\desktop-ui\src-tauri\target\release\gbridge-desktop.exe" -OutMsix "..\..\dist\gbridge-Store.msix"
+          & .\packaging\windows\build-msix.ps1 -Version "6.5.2.0" -DesktopExePath "..\..\desktop-ui\src-tauri\target\release\gbridge-desktop.exe" -OutMsix "..\..\dist\gbridge-Store.msix"
 
       - name: Smoke-test silent install, bundled runtime verification, --selftest, and clean uninstall
         shell: pwsh
