@@ -1589,7 +1589,7 @@ fn daemon_set_true_fullscreen(
             let (lw, lh) = if vw > vh { (vw, vh) } else { (vh, vw) };
             let (target_w, target_h) = compute_stream_logical_window_size(&w, lw, lh);
             let _ = w.set_size(tauri::LogicalSize::new(target_w, target_h));
-            keep_window_within_monitor_bounds(&w);
+            keep_window_within_monitor_bounds_for_size(&w, Some((target_w, target_h)));
             Ok(false)
         }
         FullscreenTransition::ExitToPortrait(restore_pos) => {
@@ -1607,7 +1607,7 @@ fn daemon_set_true_fullscreen(
             if let Some((px, py)) = restore_pos {
                 let _ = w.set_position(tauri::PhysicalPosition::new(px, py));
             }
-            keep_window_within_monitor_bounds(&w);
+            keep_window_within_monitor_bounds_exact_for_size(&w, Some((target_w, target_h)));
             Ok(false)
         }
     }
@@ -1758,15 +1758,18 @@ fn compute_launcher_logical_window_size(
 ) -> (f64, f64) {
     let scale = window.scale_factor().unwrap_or(1.0).max(1.0);
     let (avail_logical_w, avail_logical_h) = if let Ok(Some(monitor)) = window.current_monitor() {
-        let m = monitor.size();
-        (f64::from(m.width) / scale, f64::from(m.height) / scale)
+        let wa = monitor.work_area();
+        (
+            f64::from(wa.size.width) / scale,
+            f64::from(wa.size.height) / scale,
+        )
     } else {
-        (1920.0, 1080.0)
+        (1920.0, 1032.0)
     };
 
-    // Always reserve at least 92 logical pixels for the Windows taskbar + top margin so
-    // high-DPI laptop displays (125%–200% scaling) never clip the top rounded bezel.
-    let max_logical_h = (avail_logical_h - 92.0).max(460.0);
+    // `monitor.work_area()` already excludes the OS taskbar, so only a small top safety margin
+    // is needed to keep the rounded bezel unclipped on high-DPI displays.
+    let max_logical_h = (avail_logical_h - 16.0).max(460.0);
 
     if landscape {
         let max_logical_w = (avail_logical_w - 48.0).max(620.0);
@@ -1778,7 +1781,7 @@ fn compute_launcher_logical_window_size(
             .round();
         (w, h)
     } else {
-        let h = (avail_logical_h * 0.78)
+        let h = (avail_logical_h * 0.80)
             .clamp(490.0, max_logical_h.min(820.0))
             .round();
         let w = (h * 0.515).clamp(392.0, 456.0).round();
@@ -1798,10 +1801,13 @@ fn compute_stream_logical_window_size(
 
     let scale = window.scale_factor().unwrap_or(1.0).max(1.0);
     let (avail_logical_w, avail_logical_h) = if let Ok(Some(monitor)) = window.current_monitor() {
-        let m = monitor.size();
-        (f64::from(m.width) / scale, f64::from(m.height) / scale)
+        let wa = monitor.work_area();
+        (
+            f64::from(wa.size.width) / scale,
+            f64::from(wa.size.height) / scale,
+        )
     } else {
-        (1920.0, 1080.0)
+        (1920.0, 1032.0)
     };
 
     let vw = f64::from(video_w.max(240));
@@ -1809,14 +1815,14 @@ fn compute_stream_logical_window_size(
     let aspect = (vw / vh).clamp(0.36, 2.80);
 
     if aspect <= 1.0 {
-        let max_total_h = (avail_logical_h - 76.0).clamp(480.0, 880.0);
+        let max_total_h = (avail_logical_h - 12.0).clamp(480.0, 880.0);
         let stage_h = (max_total_h - STREAM_CHROME_Y).max(360.0);
         let stage_w = (stage_h * aspect).round().max(254.0);
         let exact_stage_h = (stage_w / aspect).round();
         (stage_w + STREAM_CHROME_X, exact_stage_h + STREAM_CHROME_Y)
     } else {
         let max_stage_w = ((avail_logical_w - 64.0) * 0.68).clamp(520.0, 1040.0);
-        let max_stage_h = ((avail_logical_h - 86.0) - STREAM_CHROME_Y).max(260.0);
+        let max_stage_h = ((avail_logical_h - 24.0) - STREAM_CHROME_Y).max(260.0);
         let mut stage_w = max_stage_w;
         let mut stage_h = stage_w / aspect;
         if stage_h > max_stage_h {
@@ -1847,7 +1853,7 @@ fn fit_pixel_window_to_monitor(
         }
         let (target_w, target_h) = compute_launcher_logical_window_size(window, true);
         let _ = window.set_size(tauri::LogicalSize::new(target_w, target_h));
-        keep_window_within_monitor_bounds(window);
+        keep_window_within_monitor_bounds_for_size(window, Some((target_w, target_h)));
     } else {
         let (was_fs, restore_pos) = placement
             .and_then(|pm| pm.lock().ok().map(|mut g| g.on_return_to_launcher()))
@@ -1860,7 +1866,7 @@ fn fit_pixel_window_to_monitor(
         if let Some((px, py)) = restore_pos {
             let _ = window.set_position(tauri::PhysicalPosition::new(px, py));
         }
-        keep_window_within_monitor_bounds_exact(window);
+        keep_window_within_monitor_bounds_exact_for_size(window, Some((target_w, target_h)));
     }
 }
 
@@ -1892,7 +1898,7 @@ fn fit_pixel_window_for_stream(
         }
         let (target_w, target_h) = compute_stream_logical_window_size(window, video_w, video_h);
         let _ = window.set_size(tauri::LogicalSize::new(target_w, target_h));
-        keep_window_within_monitor_bounds(window);
+        keep_window_within_monitor_bounds_for_size(window, Some((target_w, target_h)));
     } else {
         let (was_fs, restore_pos) = placement
             .and_then(|pm| pm.lock().ok().map(|mut g| g.on_enter_portrait()))
@@ -1905,23 +1911,34 @@ fn fit_pixel_window_for_stream(
         if let Some((px, py)) = restore_pos {
             let _ = window.set_position(tauri::PhysicalPosition::new(px, py));
         }
-        keep_window_within_monitor_bounds_exact(window);
+        keep_window_within_monitor_bounds_exact_for_size(window, Some((target_w, target_h)));
     }
 }
 
-/// Only clamps if the window would literally hang outside the physical monitor rectangle (`pad = 0`),
-/// so user-chosen positions near screen edges or taskbar are preserved pixel-for-pixel.
-fn keep_window_within_monitor_bounds_exact(window: &tauri::WebviewWindow) {
+/// Clamps the window strictly inside `monitor.work_area()` (`pad = 0`, i.e. directly above the
+/// Windows/Linux taskbar). User-chosen positions inside the work area are preserved pixel-for-pixel,
+/// while opening a taller app stream automatically keeps the bottom edge flush with the top of
+/// the taskbar instead of sliding behind it.
+fn keep_window_within_monitor_bounds_exact_for_size(
+    window: &tauri::WebviewWindow,
+    expected_logical: Option<(f64, f64)>,
+) {
     if let Ok(Some(monitor)) = window.current_monitor()
-        && let Ok(size) = window.outer_size()
         && let Ok(pos) = window.outer_position()
     {
-        let m_pos = monitor.position();
-        let m_size = monitor.size();
-        let min_x = m_pos.x;
-        let max_x = (m_pos.x + m_size.width as i32 - size.width as i32).max(min_x);
-        let min_y = m_pos.y;
-        let max_y = (m_pos.y + m_size.height as i32 - size.height as i32).max(min_y);
+        let scale = window.scale_factor().unwrap_or(1.0).max(1.0);
+        let size = match expected_logical {
+            Some((w, h)) => tauri::LogicalSize::new(w, h).to_physical::<u32>(scale),
+            None => match window.outer_size() {
+                Ok(s) => s,
+                Err(_) => return,
+            },
+        };
+        let wa = monitor.work_area();
+        let min_x = wa.position.x;
+        let max_x = (wa.position.x + wa.size.width as i32 - size.width as i32).max(min_x);
+        let min_y = wa.position.y;
+        let max_y = (wa.position.y + wa.size.height as i32 - size.height as i32).max(min_y);
         let clamped_x = pos.x.clamp(min_x, max_x);
         let clamped_y = pos.y.clamp(min_y, max_y);
         if clamped_x != pos.x || clamped_y != pos.y {
@@ -1930,20 +1947,27 @@ fn keep_window_within_monitor_bounds_exact(window: &tauri::WebviewWindow) {
     }
 }
 
-fn keep_window_within_monitor_bounds(window: &tauri::WebviewWindow) {
+fn keep_window_within_monitor_bounds_for_size(
+    window: &tauri::WebviewWindow,
+    expected_logical: Option<(f64, f64)>,
+) {
     if let Ok(Some(monitor)) = window.current_monitor()
-        && let Ok(size) = window.outer_size()
         && let Ok(pos) = window.outer_position()
     {
         let scale = window.scale_factor().unwrap_or(1.0).max(1.0);
-        let m_pos = monitor.position();
-        let m_size = monitor.size();
+        let size = match expected_logical {
+            Some((w, h)) => tauri::LogicalSize::new(w, h).to_physical::<u32>(scale),
+            None => match window.outer_size() {
+                Ok(s) => s,
+                Err(_) => return,
+            },
+        };
+        let wa = monitor.work_area();
         let pad = (12.0 * scale).round() as i32;
-        let taskbar_pad = (54.0 * scale).round() as i32;
-        let min_x = m_pos.x + pad;
-        let max_x = (m_pos.x + m_size.width as i32 - size.width as i32 - pad).max(min_x);
-        let min_y = m_pos.y + pad;
-        let max_y = (m_pos.y + m_size.height as i32 - size.height as i32 - taskbar_pad).max(min_y);
+        let min_x = wa.position.x + pad;
+        let max_x = (wa.position.x + wa.size.width as i32 - size.width as i32 - pad).max(min_x);
+        let min_y = wa.position.y + pad;
+        let max_y = (wa.position.y + wa.size.height as i32 - size.height as i32).max(min_y);
         let clamped_x = pos.x.clamp(min_x, max_x);
         let clamped_y = pos.y.clamp(min_y, max_y);
         if clamped_x != pos.x || clamped_y != pos.y {
@@ -1957,14 +1981,10 @@ fn position_popover_above_taskbar(window: &tauri::WebviewWindow) {
         && let Ok(size) = window.outer_size()
     {
         let scale = window.scale_factor().unwrap_or(1.0).max(1.0);
-        let m_pos = monitor.position();
-        let m_size = monitor.size();
-        let right_margin = (20.0 * scale).round() as i32;
-        let top_safe_margin = (18.0 * scale).round() as i32;
-        let taskbar_clearance = (58.0 * scale).round() as i32;
-        let x = m_pos.x + (m_size.width as i32 - size.width as i32 - right_margin).max(12);
-        let raw_y = m_pos.y + m_size.height as i32 - size.height as i32 - taskbar_clearance;
-        let y = raw_y.max(m_pos.y + top_safe_margin);
+        let wa = monitor.work_area();
+        let right_margin = (12.0 * scale).round() as i32;
+        let x = wa.position.x + (wa.size.width as i32 - size.width as i32 - right_margin).max(0);
+        let y = (wa.position.y + wa.size.height as i32 - size.height as i32).max(wa.position.y);
         let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
     }
 }
