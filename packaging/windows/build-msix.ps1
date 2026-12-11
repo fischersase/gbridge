@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "6.5.4.0",
+    [string]$Version = "6.5.5.0",
     [string]$Publisher = "CN=GBRIDGE_PARTNER_CENTER_PUBLISHER",
     [string]$IdentityName = "gbridge.PixelCompanion",
     [string]$DesktopExePath = "..\..\desktop-ui\src-tauri\target\x86_64-pc-windows-msvc\release\gbridge-desktop.exe",

@@ -1081,8 +1081,7 @@ export function App({ initialLocale, bridge }: AppProps) {
       setGoogleAccount(acc);
       const phones = await activeBridge.discoverLanPhones();
       setDiscoveredPhones(phones);
-      const targetPhone =
-        phones.find((p) => p.same_google_account) ?? (phones.length === 1 ? phones[0] : undefined);
+      const targetPhone = phones.find((p) => p.same_google_account);
       if (targetPhone) {
         autoPairAttemptRef.current = {
           key: targetPhone.ed25519_pub_hex || targetPhone.host,
@@ -1136,8 +1135,7 @@ export function App({ initialLocale, bridge }: AppProps) {
         setApps(loaded);
         return;
       }
-      const targetPhone =
-        found.find((p) => p.same_google_account) ?? (found.length === 1 ? found[0] : undefined);
+      const targetPhone = found.find((p) => p.same_google_account);
       if (targetPhone) {
         autoPairAttemptRef.current = {
           key: targetPhone.ed25519_pub_hex || targetPhone.host,
@@ -1435,7 +1433,7 @@ export function App({ initialLocale, bridge }: AppProps) {
                   className={`pixel-win-btn pixel-profile-btn${profileMenuOpen ? " is-active" : ""}`}
                   aria-label="Profile & Settings"
                   aria-expanded={profileMenuOpen}
-                  title={`Profile & Settings (gbridge v${status?.app_version || "6.5.4"})`}
+                  title={`Profile & Settings (gbridge v${status?.app_version || "6.5.5"})`}
                   onClick={() => {
                     setQuickOpen(false);
                     setProfileMenuOpen((v) => !v);
@@ -1796,16 +1794,18 @@ export function App({ initialLocale, bridge }: AppProps) {
                             <span style={{ fontSize: "0.75rem", color: "#9ea6b5" }}>
                               {msg.googleAutoPairingHint}
                             </span>
-                            {discoveredPhones.map((phone) => (
-                              <button
-                                key={phone.ed25519_pub_hex || phone.host}
-                                type="button"
-                                className="primary-cta"
-                                onClick={() => void handleConnectPhone(phone)}
-                              >
-                                {msg.connectDiscoveredButton.replace("{model}", phone.model_name)}
-                              </button>
-                            ))}
+                            {discoveredPhones
+                              .filter((p) => p.same_google_account)
+                              .map((phone) => (
+                                <button
+                                  key={phone.ed25519_pub_hex || phone.host}
+                                  type="button"
+                                  className="primary-cta"
+                                  onClick={() => void handleConnectPhone(phone)}
+                                >
+                                  {msg.connectDiscoveredButton.replace("{model}", phone.model_name)}
+                                </button>
+                              ))}
                             <button
                               type="button"
                               className="primary-cta"
@@ -2463,7 +2463,7 @@ export function App({ initialLocale, bridge }: AppProps) {
 
                 <div className="pixel-profile-footer">
                   <span data-testid="profile-app-version">
-                    gbridge v{status?.app_version || "6.5.4"}
+                    gbridge v{status?.app_version || "6.5.5"}
                   </span>
                   <span>MIT Open Source</span>
                 </div>
