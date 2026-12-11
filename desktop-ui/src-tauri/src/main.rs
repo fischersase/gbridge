@@ -30,12 +30,13 @@ use gbridge_daemon::{
     AppEntry, ClipboardStatus, ContinueOnItem, DaemonState, DaemonStatus, DiscoveredPhone,
     DoctorReport, DriveStatus, EnhancedModeStatus, EnrollmentTicket, HubSnapshot, IpcServer,
     LanPhoneClient, LanVfsBackend, LivePhoneApp, MirroredNotification, OidcEnrollCredentials,
-    PairedPeerSummary, QuickShareStatus, RecentMediaItem, SavedLanPhoneSession, StreamSessionInfo,
-    TCP_RPC_PORT, UDP_DISCOVERY_PORT, UsbBoostStatus, VerifiedGoogleIdentity, VisibilityMode,
-    compute_discovery_oidc_tag_hex, configured_google_client_id, configured_google_client_secret,
-    default_ipc_endpoint, discover_phones_on_lan, enroll_with_optical_token,
-    is_google_identity_token_fresh, lan_bridge::from_hex_32, poll_one_tap_enrollment,
-    request_one_tap_enrollment, run_doctor,
+    PairedPeerSummary, QuickShareStatus, RecentMediaItem, RemoteRelayConfig, SavedLanPhoneSession,
+    StreamSessionInfo, TCP_RPC_PORT, TransportMode, UDP_DISCOVERY_PORT, UsbBoostStatus,
+    VerifiedGoogleIdentity, VisibilityMode, compute_discovery_oidc_tag_hex,
+    configured_google_client_id, configured_google_client_secret, default_ipc_endpoint,
+    discover_phones_on_lan, enroll_with_optical_token, is_google_identity_token_fresh,
+    lan_bridge::from_hex_32, poll_one_tap_enrollment_with_relay,
+    request_one_tap_enrollment_with_relay, run_doctor,
 };
 use gbridge_qshare::{TransferState, TransportLinkMode};
 use gbridge_vfs::{LayoutMode, VfsEngine, VfsEngineConfig};
@@ -156,6 +157,7 @@ struct LivePhoneRuntime {
     pinned_packages: Vec<String>,
     google_identity: Option<VerifiedGoogleIdentity>,
     google_oauth_cfg: Option<StoredGoogleOAuthConfig>,
+    remote_peer_cache: Vec<DiscoveredPhone>,
 }
 
 struct AppState {
@@ -242,6 +244,7 @@ struct UiQuickShareStatus {
 #[derive(Debug, Clone, Serialize)]
 struct UiTransportStatus {
     active_mode: &'static str,
+    transport_label: &'static str,
     usb_cable_connected: bool,
     throughput_mbps: u32,
     seamless_migrations: u64,
@@ -411,6 +414,7 @@ async fn attach_and_verify_direct_root_session(
     daemon: &Arc<DaemonState>,
     rt_handle: &tokio::runtime::Handle,
     saved: &SavedLanPhoneSession,
+    relay_cfg: Option<RemoteRelayConfig>,
 ) -> Result<
     (
         Arc<LanPhoneClient>,
@@ -420,6 +424,7 @@ async fn attach_and_verify_direct_root_session(
     String,
 > {
     let client = Arc::new(LanPhoneClient::from_saved(saved, daemon.identity_arc())?);
+    client.set_remote_relay_config(relay_cfg);
     let (info_res, apps_res) = tokio::join!(client.get_info(), client.list_apps());
     if let Err(ref err) = info_res
         && is_permanent_auth_rejection(err)
@@ -503,24 +508,154 @@ fn map_qshare_status(src: QuickShareStatus) -> UiQuickShareStatus {
     }
 }
 
-fn map_transport_status(src: UsbBoostStatus) -> UiTransportStatus {
+fn map_transport_status(src: UsbBoostStatus, live_mode: Option<TransportMode>) -> UiTransportStatus {
     let is_usb = src.active_mode == TransportLinkMode::Usb3Boost;
+    let mode = live_mode.unwrap_or(TransportMode::LocalWifi);
     UiTransportStatus {
-        active_mode: if is_usb { "usb3_boost" } else { "wifi_lan" },
+        active_mode: if is_usb { "usb3_boost" } else { mode.as_str() },
+        transport_label: if is_usb { "USB 3.0" } else { mode.label() },
         usb_cable_connected: is_usb,
         throughput_mbps: src.estimated_throughput_mbps,
         seamless_migrations: src.migrations_count,
     }
 }
 
+const DEFAULT_REMOTE_CONTROL_PLANE_URL: &str = "https://gbridge.tailc7b22c.ts.net";
+
+fn configured_remote_control_plane_url() -> String {
+    std::env::var("GBRIDGE_CONTROL_PLANE_URL")
+        .ok()
+        .or_else(|| option_env!("GBRIDGE_CONTROL_PLANE_URL").map(str::to_owned))
+        .map(|s| s.trim().trim_end_matches('/').to_owned())
+        .filter(|s| {
+            s.starts_with("https://")
+                || s.starts_with("http://127.0.0.1:")
+                || s.starts_with("http://localhost:")
+        })
+        .unwrap_or_else(|| DEFAULT_REMOTE_CONTROL_PLANE_URL.to_owned())
+}
+
+#[derive(Debug, Deserialize)]
+struct RemotePeersEnvelope {
+    #[serde(default)]
+    peers: Vec<RemotePeerDto>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RemotePeerDto {
+    device_id: String,
+    #[serde(default)]
+    model_name: String,
+    ed25519_pub_hex: String,
+    #[serde(default)]
+    enroll_x25519_pub_hex: Option<String>,
+    #[serde(default)]
+    stun_endpoint: Option<String>,
+    #[serde(default)]
+    local_lan_ip: Option<String>,
+    #[serde(default = "default_tcp_rpc_port")]
+    tcp_port: u16,
+    #[serde(default)]
+    relay_available: bool,
+}
+
+const fn default_tcp_rpc_port() -> u16 {
+    TCP_RPC_PORT
+}
+
+async fn fetch_remote_peers(base_url: &str, bearer_token: &str) -> Vec<DiscoveredPhone> {
+    let tok = bearer_token.trim();
+    if tok.is_empty() {
+        return Vec::new();
+    }
+    let Ok(http) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .build()
+    else {
+        return Vec::new();
+    };
+    let url = format!("{}/api/v1/remote/peers", base_url.trim_end_matches('/'));
+    let Ok(resp) = http.get(&url).bearer_auth(tok).send().await else {
+        return Vec::new();
+    };
+    if !resp.status().is_success() {
+        return Vec::new();
+    }
+    let Ok(env) = resp.json::<RemotePeersEnvelope>().await else {
+        return Vec::new();
+    };
+    env.peers
+        .into_iter()
+        .filter(|p| p.device_id.len() == 16 && p.ed25519_pub_hex.len() == 64)
+        .map(|p| {
+            let clean_id = p.device_id.to_lowercase();
+            let host = p
+                .local_lan_ip
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && *s != "127.0.0.1")
+                .map_or_else(|| format!("relay://{clean_id}"), str::to_owned);
+            let transport_hint = if p.relay_available {
+                TransportMode::EncryptedRelay.as_str().to_owned()
+            } else {
+                TransportMode::DirectP2p.as_str().to_owned()
+            };
+            DiscoveredPhone {
+                host,
+                tcp_port: p.tcp_port,
+                device_id: clean_id,
+                ed25519_pub_hex: p.ed25519_pub_hex.to_lowercase(),
+                model_name: if p.model_name.trim().is_empty() {
+                    "Google Pixel".to_owned()
+                } else {
+                    p.model_name
+                },
+                enroll_x25519_pub_hex: p.enroll_x25519_pub_hex.map(|s| s.to_lowercase()),
+                oidc_tag_hex: None,
+                same_google_account: true,
+                stun_endpoint: p.stun_endpoint,
+                relay_available: p.relay_available,
+                transport_hint,
+            }
+        })
+        .collect()
+}
+
+fn build_remote_relay_config_for(
+    google_id: Option<&VerifiedGoogleIdentity>,
+    target_device_id: &str,
+    phone_stun_endpoint: Option<String>,
+) -> Option<RemoteRelayConfig> {
+    let id = google_id?;
+    if id.raw_id_token.trim().is_empty() || !is_google_identity_token_fresh(id, None) {
+        return None;
+    }
+    let clean_id = target_device_id.trim().to_lowercase();
+    if clean_id.len() != 16 {
+        return None;
+    }
+    Some(RemoteRelayConfig {
+        control_plane_url: configured_remote_control_plane_url(),
+        bearer_token: id.raw_id_token.clone(),
+        target_device_id: clean_id,
+        phone_stun_endpoint,
+    })
+}
+
 async fn finalize_enrolled_session(
     state: &AppState,
     saved: SavedLanPhoneSession,
+    relay_cfg: Option<RemoteRelayConfig>,
 ) -> Result<UiLanPairResult, String> {
     save_json_secret(LAN_SESSION_V2_KEYRING_ACCOUNT, &saved);
-    let (client, mount_res, apps) =
-        attach_and_verify_direct_root_session(&state.daemon, state.tokio_rt.handle(), &saved)
-            .await?;
+    let (client, mount_res, apps) = attach_and_verify_direct_root_session(
+        &state.daemon,
+        state.tokio_rt.handle(),
+        &saved,
+        relay_cfg,
+    )
+    .await?;
 
     let (drive, drive_error) = match mount_res {
         Ok(d) => (d, None),
@@ -550,15 +685,25 @@ async fn finalize_enrolled_session(
 async fn daemon_discover_lan_phones(
     state: State<'_, AppState>,
 ) -> Result<Vec<DiscoveredPhone>, String> {
-    let local_sub = state
-        .live
-        .lock()
-        .ok()
-        .and_then(|g| g.google_identity.as_ref().map(|id| id.sub.clone()));
-    let mut phones =
-        tokio::task::spawn_blocking(|| discover_phones_on_lan(Duration::from_millis(700)))
-            .await
-            .unwrap_or_default();
+    let google_id = ensure_fresh_google_identity(&state).await;
+    let local_sub = google_id.as_ref().map(|id| id.sub.clone());
+    let fresh_token = google_id
+        .as_ref()
+        .filter(|id| !id.raw_id_token.is_empty() && is_google_identity_token_fresh(id, None))
+        .map(|id| id.raw_id_token.clone());
+
+    let lan_fut = tokio::task::spawn_blocking(|| discover_phones_on_lan(Duration::from_millis(650)));
+    let remote_fut = async {
+        if let Some(tok) = fresh_token.as_deref() {
+            let base = configured_remote_control_plane_url();
+            fetch_remote_peers(&base, tok).await
+        } else {
+            Vec::new()
+        }
+    };
+    let (lan_res, remote_peers) = tokio::join!(lan_fut, remote_fut);
+    let mut phones = lan_res.unwrap_or_default();
+
     if let Some(sub) = local_sub {
         for phone in &mut phones {
             if let Some(got_tag) = phone.oidc_tag_hex.as_deref()
@@ -568,8 +713,39 @@ async fn daemon_discover_lan_phones(
                 phone.same_google_account = got_tag.eq_ignore_ascii_case(&expected);
             }
         }
-        phones.sort_by_key(|a| std::cmp::Reverse(a.same_google_account));
     }
+
+    // Merge remote same-account peers (Local Wi-Fi stays Priority 1 when phone is in the same LAN!)
+    for rp in &remote_peers {
+        if let Some(existing) = phones
+            .iter_mut()
+            .find(|p| p.ed25519_pub_hex.eq_ignore_ascii_case(&rp.ed25519_pub_hex))
+        {
+            existing.same_google_account = true;
+            existing.relay_available = rp.relay_available;
+            if existing.stun_endpoint.is_none() {
+                existing.stun_endpoint.clone_from(&rp.stun_endpoint);
+            }
+            if existing.enroll_x25519_pub_hex.is_none() {
+                existing
+                    .enroll_x25519_pub_hex
+                    .clone_from(&rp.enroll_x25519_pub_hex);
+            }
+        } else {
+            phones.push(rp.clone());
+        }
+    }
+
+    if let Ok(mut g) = state.live.lock() {
+        g.remote_peer_cache = remote_peers;
+    }
+
+    phones.sort_by_key(|a| {
+        (
+            std::cmp::Reverse(a.same_google_account),
+            a.host.starts_with("relay://"),
+        )
+    });
     Ok(phones)
 }
 
@@ -638,20 +814,52 @@ async fn daemon_request_phone_approval(
         email: id.email.as_str(),
         phone_enroll_x25519_pub_hex: enroll_x25519_pub_hex.as_deref(),
     });
+    let cached_remote = state.live.lock().ok().and_then(|g| {
+        if let Some(pub_h) = ed25519_pub_hex.as_deref() {
+            g.remote_peer_cache
+                .iter()
+                .find(|p| p.ed25519_pub_hex.eq_ignore_ascii_case(pub_h))
+                .cloned()
+        } else if let Some(dev_id) = host.trim().strip_prefix("relay://") {
+            g.remote_peer_cache
+                .iter()
+                .find(|p| p.device_id.eq_ignore_ascii_case(dev_id))
+                .cloned()
+        } else {
+            None
+        }
+    });
+    let target_dev_id = cached_remote
+        .as_ref()
+        .map(|p| p.device_id.clone())
+        .or_else(|| host.trim().strip_prefix("relay://").map(str::to_lowercase));
+    let relay_cfg = target_dev_id.as_deref().and_then(|dev_id| {
+        build_remote_relay_config_for(
+            google_id_opt.as_ref(),
+            dev_id,
+            cached_remote.as_ref().and_then(|p| p.stun_endpoint.clone()),
+        )
+    });
     let identity = state.daemon.identity_arc();
-    let ticket = request_one_tap_enrollment(
+    let ticket = request_one_tap_enrollment_with_relay(
         &host,
         TCP_RPC_PORT,
         UDP_DISCOVERY_PORT,
         ed25519_pub_hex.as_deref(),
         &identity,
-        "Windows 11 PC",
+        "gbridge Desktop",
         oidc_creds,
+        relay_cfg.as_ref(),
     )
     .await?;
 
     if let Some(approved) = ticket.immediately_approved.clone() {
-        let paired = finalize_enrolled_session(&state, approved).await?;
+        let post_relay = build_remote_relay_config_for(
+            google_id_opt.as_ref(),
+            &approved.phone_id,
+            cached_remote.as_ref().and_then(|p| p.stun_endpoint.clone()),
+        );
+        let paired = finalize_enrolled_session(&state, approved, post_relay).await?;
         return Ok(UiApprovalPromptStatus {
             status: "approved",
             model_name: paired.model_name.clone(),
@@ -685,10 +893,15 @@ async fn daemon_poll_phone_approval(
         .and_then(|g| g.pending_ticket.clone())
         .ok_or_else(|| "Keine aktive Verbindungsanfrage.".to_owned())?;
 
+    let google_id_opt = ensure_fresh_google_identity(&state)
+        .await
+        .filter(|id| !id.raw_id_token.is_empty() && is_google_identity_token_fresh(id, None));
+    let relay_cfg =
+        build_remote_relay_config_for(google_id_opt.as_ref(), &ticket.phone_id, None);
     let identity = state.daemon.identity_arc();
-    match poll_one_tap_enrollment(&ticket, &identity).await? {
+    match poll_one_tap_enrollment_with_relay(&ticket, &identity, relay_cfg.as_ref()).await? {
         Some(saved) => {
-            let paired = finalize_enrolled_session(&state, saved).await?;
+            let paired = finalize_enrolled_session(&state, saved, relay_cfg).await?;
             Ok(UiApprovalPromptStatus {
                 status: "approved",
                 model_name: paired.model_name.clone(),
@@ -736,7 +949,12 @@ async fn daemon_enroll_qr_token(
     let saved =
         enroll_with_optical_token(&host, port, &pub_hex, &tok_hex, &identity, "Windows 11 PC")
             .await?;
-    finalize_enrolled_session(&state, saved).await
+    let google_id_opt = ensure_fresh_google_identity(&state)
+        .await
+        .filter(|id| !id.raw_id_token.is_empty() && is_google_identity_token_fresh(id, None));
+    let relay_cfg =
+        build_remote_relay_config_for(google_id_opt.as_ref(), &saved.phone_id, None);
+    finalize_enrolled_session(&state, saved, relay_cfg).await
 }
 
 #[tauri::command]
@@ -1749,7 +1967,12 @@ fn daemon_get_continue_on(state: State<'_, AppState>) -> Option<ContinueOnItem> 
 
 #[tauri::command]
 fn daemon_get_transport_status(state: State<'_, AppState>) -> UiTransportStatus {
-    map_transport_status(state.daemon.transport_boost_status())
+    let live_mode = state
+        .live
+        .lock()
+        .ok()
+        .and_then(|g| g.client.as_ref().map(|c| c.transport_mode()));
+    map_transport_status(state.daemon.transport_boost_status(), live_mode)
 }
 
 fn compute_launcher_logical_window_size(
@@ -2377,14 +2600,16 @@ fn main() {
         pinned_packages: Vec::new(),
         google_identity: saved_google,
         google_oauth_cfg: saved_oauth_cfg,
+        remote_peer_cache: Vec::new(),
     }));
 
     let lan_stream = LanStreamEngine::new();
     let clip_history = Arc::new(SharedClipboardHistory::default());
 
-    // Background startup & DHCP IP-change self-healer: verifies paired phone reachability, refreshes
-    // app catalog in the background, mounts Pixel Drive when ready, and automatically updates
-    // `saved.host` via UDP LAN discovery if the Pixel's Wi-Fi IP changed across reboots/updates!
+    // Background startup, DHCP IP-change & Remote Relay token self-healer:
+    // - Keeps `RemoteRelayConfig` fresh using silent OS-keyring Google OAuth token refresh so
+    //   `LanPhoneClient` seamlessly fails over Local Wi-Fi -> Direct P2P -> Encrypted Relay!
+    // - Refreshes app catalog, mounts Pixel Drive when ready, and updates `saved.host` on LAN return.
     {
         let bg_daemon = Arc::clone(&daemon);
         let bg_live = Arc::clone(&live_state);
@@ -2392,17 +2617,49 @@ fn main() {
         let bg_rt = tokio_rt.handle().clone();
         tokio_rt.spawn(async move {
             loop {
-                let snapshot = bg_live
-                    .lock()
-                    .ok()
-                    .and_then(|g| Some((g.saved.clone()?, g.client.clone())));
-                if let Some((mut saved, client_opt)) = snapshot {
+                let snapshot = bg_live.lock().ok().and_then(|g| {
+                    Some((
+                        g.saved.clone()?,
+                        g.client.clone(),
+                        g.google_identity.clone(),
+                        g.google_oauth_cfg.clone(),
+                    ))
+                });
+                if let Some((mut saved, client_opt, mut google_id_opt, oauth_cfg)) = snapshot {
+                    // Silently refresh Google id_token when expired so Encrypted Relay stays 100% live
+                    if let Some(existing) = google_id_opt.as_ref()
+                        && (existing.raw_id_token.is_empty()
+                            || !is_google_identity_token_fresh(existing, None))
+                        && let Some(rtok) = load_json_secret::<String>(GOOGLE_REFRESH_TOKEN_ACCOUNT)
+                        && let Some((cid, csec)) =
+                            resolve_active_google_oauth_client(oauth_cfg.as_ref())
+                        && let Ok(refreshed) = google_oauth::silently_refresh_google_id_token(
+                            &cid,
+                            csec.as_deref(),
+                            &rtok,
+                            existing,
+                        )
+                        .await
+                    {
+                        save_json_secret(GOOGLE_IDENTITY_KEYRING_ACCOUNT, &refreshed);
+                        if let Ok(mut g) = bg_live.lock() {
+                            g.google_identity = Some(refreshed.clone());
+                        }
+                        google_id_opt = Some(refreshed);
+                    }
+
+                    let relay_cfg = build_remote_relay_config_for(
+                        google_id_opt.as_ref(),
+                        &saved.phone_id,
+                        None,
+                    );
                     let active_client = client_opt.or_else(|| {
                         LanPhoneClient::from_saved(&saved, bg_daemon.identity_arc())
                             .ok()
                             .map(Arc::new)
                     });
                     if let Some(c) = active_client {
+                        c.set_remote_relay_config(relay_cfg.clone());
                         match c.get_info().await {
                             Ok(info) => {
                                 if let Ok(fresh_apps) = c.list_apps().await
@@ -2447,6 +2704,7 @@ fn main() {
                                     if let Ok(new_c) =
                                         LanPhoneClient::from_saved(&saved, bg_daemon.identity_arc())
                                     {
+                                        new_c.set_remote_relay_config(relay_cfg);
                                         let new_arc = Arc::new(new_c);
                                         let vfs_backend =
                                             Arc::new(LanVfsBackend::new(Arc::clone(&new_arc)));

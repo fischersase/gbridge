@@ -8,6 +8,7 @@ pub mod doctor;
 pub mod ipc;
 pub mod lan_bridge;
 pub mod oidc;
+pub mod remote_transport;
 pub mod state;
 
 pub use doctor::{
@@ -28,8 +29,12 @@ pub use lan_bridge::{
     OidcEnrollCredentials, RemoteApkSplitEntry, RemoteAppApkManifest, RemoteClipboardItem,
     RemotePcInboxEntry, RemoteScreenshotItem, RemoteScreenshotWaitResult, SavedLanPhoneSession,
     TCP_RPC_PORT, UDP_DISCOVERY_PORT, compute_shield_code, discover_phones_on_lan,
-    enroll_with_optical_token, poll_one_tap_enrollment, request_one_tap_enrollment,
-    seal_oidc_enrollment_proof,
+    enroll_with_optical_token, poll_one_tap_enrollment, poll_one_tap_enrollment_with_relay,
+    request_one_tap_enrollment, request_one_tap_enrollment_with_relay, seal_oidc_enrollment_proof,
+};
+pub use remote_transport::{
+    BridgeStream, RelayWsStream, RemoteRelayConfig, TransportMode, is_public_routable_ip,
+    parse_stun_binding_response, probe_stun_public_endpoint,
 };
 pub use oidc::{
     GOOGLE_AUTH_ENDPOINT, GOOGLE_JWKS_URL, GOOGLE_TOKEN_ENDPOINT, JwkKey, JwksDocument,

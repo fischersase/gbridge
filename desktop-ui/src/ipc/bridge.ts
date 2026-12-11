@@ -69,6 +69,17 @@ export interface DiscoveredPhone {
   enroll_x25519_pub_hex?: string | null;
   oidc_tag_hex?: string | null;
   same_google_account?: boolean;
+  stun_endpoint?: string | null;
+  relay_available?: boolean;
+  transport_hint?: "local_wifi" | "direct_p2p" | "encrypted_relay" | string;
+}
+
+export interface TransportStatus {
+  active_mode: "local_wifi" | "direct_p2p" | "encrypted_relay" | "usb3_boost" | string;
+  transport_label: string;
+  usb_cable_connected: boolean;
+  throughput_mbps: number;
+  seamless_migrations: number;
 }
 
 export interface LanPairResult {
@@ -214,6 +225,7 @@ export interface DaemonBridge {
   openDriveInExplorer(): Promise<DriveStatus>;
   installWinFspDriver(): Promise<DriveStatus>;
   getHubSnapshot(): Promise<HubSnapshot>;
+  getTransportStatus?(): Promise<TransportStatus>;
   setRingPhone(active: boolean): Promise<HubSnapshot>;
   listApps(query?: string, forceRefresh?: boolean): Promise<AppEntry[]>;
   launchApp(packageName: string, appLabel?: string): Promise<StreamSessionInfo>;
@@ -465,6 +477,7 @@ export function createDefaultDaemonBridge(
       openDriveInExplorer: () => tauri.invoke<DriveStatus>("daemon_open_drive_in_explorer"),
       installWinFspDriver: () => tauri.invoke<DriveStatus>("daemon_install_winfsp"),
       getHubSnapshot: () => tauri.invoke<HubSnapshot>("daemon_get_hub_snapshot"),
+      getTransportStatus: () => tauri.invoke<TransportStatus>("daemon_get_transport_status"),
       setRingPhone: (active) => tauri.invoke<HubSnapshot>("daemon_set_ring_phone", { active }),
       listApps: (query = "", forceRefresh = false) =>
         tauri.invoke<AppEntry[]>("daemon_list_apps", { query, forceRefresh }),
@@ -608,7 +621,7 @@ export function createDefaultDaemonBridge(
   return {
     async getStatus() {
       return {
-        app_version: "6.5.6",
+        app_version: "7.0.0",
         platform: "desktop",
         protocol_version: 2,
         device_id: "0123456789abcdef",

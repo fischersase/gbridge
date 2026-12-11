@@ -735,6 +735,8 @@ class LanBridgeDispatcher(
 
     fun googleAccountEmail(): String? = signedInGoogleEmail
 
+    fun googleAccountSub(): String? = signedInGoogleSub
+
     fun currentPendingEnrollment(): PendingEnrollmentRequest? {
         val cur = pendingEnrollment.get() ?: return null
         if (cur.isExpired()) {
@@ -1694,6 +1696,9 @@ object LanBridgeRuntime {
     @Volatile
     private var udpSocket: DatagramSocket? = null
 
+    @Volatile
+    private var remoteRelayClient: RemoteRelayClient? = null
+
     fun friendlyDeviceModelName(): String {
         val mfr = (Build.MANUFACTURER ?: "Google").trim()
         val model = (Build.MODEL ?: "Pixel").trim()
@@ -1846,6 +1851,7 @@ object LanBridgeRuntime {
                 onClientsRevoked = {
                     runCatching { streamer.stopStream() }
                     severAllActiveClientSockets()
+                    remoteRelayClient?.disconnectCurrentSession()
                 },
             )
 
@@ -1853,6 +1859,17 @@ object LanBridgeRuntime {
         started.set(true)
         startTcpServer(disp)
         startUdpDiscovery(disp)
+        val relay =
+            RemoteRelayClient(
+                dispatcher = disp,
+                vault = vault,
+                controlPlaneUrlProvider = { PrivacyAndTelemetryManager.configuredControlPlaneUrl() },
+                modelNameProvider = { friendlyDeviceModelName() },
+                localLanIpProvider = { localLanIpv4() },
+                tcpPort = TCP_RPC_PORT,
+            )
+        remoteRelayClient = relay
+        relay.start()
         pool.execute { cachedApps = runCatching { catalogProvider.loadLaunchableApps() }.getOrNull() }
         return disp
     }
@@ -1945,10 +1962,18 @@ object LanBridgeRuntime {
         }
     }
 
+    fun isRemoteRelayConnected(): Boolean = remoteRelayClient?.isConnected() == true
+
+    fun notifyRemoteRelayCredentialsUpdated() {
+        remoteRelayClient?.notifyCredentialsUpdated()
+    }
+
     @Synchronized
     fun stop() {
         started.set(false)
         runCatching { activeStreamer?.stopStream() }
+        runCatching { remoteRelayClient?.stop() }
+        remoteRelayClient = null
         severAllActiveClientSockets()
         runCatching { tcpSocket?.close() }
         runCatching { udpSocket?.close() }

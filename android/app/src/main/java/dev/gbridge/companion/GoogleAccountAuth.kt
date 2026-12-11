@@ -540,6 +540,18 @@ object AndroidGoogleCredentialSignIn {
                 }
 
             bridgeDispatcher.setGoogleAccount(verified.sub, verified.email)
+            withContext(Dispatchers.IO) {
+                PrivacyAndTelemetryManager.configuredControlPlaneUrl()?.let { baseUrl ->
+                    RemoteRelayTokenStore.exchangeAndStore(
+                        controlPlaneUrl = baseUrl,
+                        bearerToken = verified.rawIdToken,
+                        deviceId = bridgeDispatcher.phoneDeviceId,
+                        ed25519PubHex = bridgeDispatcher.phonePublicKeyHex,
+                        vault = vault,
+                    )
+                }
+            }
+            LanBridgeRuntime.notifyRemoteRelayCredentialsUpdated()
             Result.success(verified)
         } catch (e: Exception) {
             Result.failure(e)

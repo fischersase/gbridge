@@ -6,7 +6,7 @@
 Unicode True
 
 !ifndef PRODUCT_VERSION
-  !define PRODUCT_VERSION "6.5.6"
+  !define PRODUCT_VERSION "7.0.0"
 !endif
 
 !ifndef STAGE_DIR
