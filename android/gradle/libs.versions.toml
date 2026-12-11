@@ -7,7 +7,7 @@ activityCompose = "1.10.1"
 composeBom = "2025.04.01"
 junit = "4.13.2"
 orgJson = "20250107"
-bouncycastle = "1.80"
+bouncycastle = "1.87"
 credentials = "1.5.0"
 googleid = "1.1.1"
 
