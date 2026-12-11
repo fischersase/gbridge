@@ -355,6 +355,23 @@ class StoreModeStreamingAndSafTest {
             "Manifest must declare optional 60Hz TurboProjectionForegroundService",
             xml.contains("TurboProjectionForegroundService"),
         )
+
+        val fullCandidates =
+            listOf(
+                File("src/full/AndroidManifest.xml"),
+                File("app/src/full/AndroidManifest.xml"),
+            )
+        val fullManifest = fullCandidates.firstOrNull { it.exists() }
+        assertTrue("full flavor AndroidManifest.xml must exist", fullManifest != null)
+        val fullXml = fullManifest!!.readText(StandardCharsets.UTF_8)
+        assertTrue(
+            "Full GitHub APK manifest must declare MANAGE_EXTERNAL_STORAGE so All Files Access toggle is clickable",
+            fullXml.contains("MANAGE_EXTERNAL_STORAGE"),
+        )
+        assertTrue(
+            "Full GitHub APK manifest must declare REQUEST_INSTALL_PACKAGES for in-app self-updates",
+            fullXml.contains("REQUEST_INSTALL_PACKAGES"),
+        )
     }
 
     @Test
