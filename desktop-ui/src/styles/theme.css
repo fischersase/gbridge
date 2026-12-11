@@ -1518,6 +1518,166 @@ body,
   border: 1px solid var(--gb-border);
 }
 
+/* Aura-style verified GitHub Releases Update Modal */
+.gb-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 8, 12, 0.78);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  z-index: 60;
+}
+
+.gb-modal-card.gb-update-modal {
+  width: 100%;
+  max-height: 90%;
+  background: #131314;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  padding: 18px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.72);
+  color: #e3e3e3;
+}
+
+.gb-update-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gb-update-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #1e1f20;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.gb-update-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: #e3e3e3;
+}
+
+.gb-update-ver {
+  margin-top: 2px;
+  font-size: 0.76rem;
+  color: #9aa0a6;
+}
+
+.gb-update-ver strong {
+  color: #81c995;
+  font-weight: 600;
+}
+
+.gb-update-notes {
+  flex: 1;
+  min-height: 74px;
+  max-height: 220px;
+  overflow-y: auto;
+  background: #1e1f20;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-size: 0.76rem;
+  line-height: 1.48;
+  color: #d2d6dc;
+  white-space: pre-wrap;
+}
+
+.gb-update-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gb-update-status {
+  font-size: 0.74rem;
+  color: #9aa0a6;
+}
+
+.gb-update-status.ok {
+  color: #81c995;
+}
+
+.gb-update-status.bad {
+  color: #f28b82;
+}
+
+.gb-update-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.gb-update-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, #4285f4, #a8c7fa);
+  transition: width 0.18s ease;
+}
+
+.gb-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.gb-update-btn {
+  font: inherit;
+  font-size: 0.76rem;
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 13px;
+  cursor: pointer;
+  background: #282a2c;
+  color: #e3e3e3;
+  transition: background 0.15s ease;
+}
+
+.gb-update-btn:hover:not(:disabled) {
+  background: #36393c;
+}
+
+.gb-update-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.gb-update-btn.primary {
+  background: #a8c7fa;
+  color: #062e6f;
+  font-weight: 600;
+}
+
+.gb-update-btn.primary:hover:not(:disabled) {
+  background: #c2d9ff;
+}
+
+.gb-update-btn.ghost {
+  background: transparent;
+  color: #9aa0a6;
+  padding: 7px 8px;
+}
+
+.gb-update-btn.ghost:hover:not(:disabled) {
+  color: #e3e3e3;
+  background: rgba(255, 255, 255, 0.06);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -278,6 +278,43 @@ export interface DaemonBridge {
   getLatestTransferNotice?(): Promise<TransferNotice | null>;
   openExternalUrl?(url: string): Promise<boolean>;
   openDownloadedFile?(savedPath: string, revealInFolder: boolean): Promise<boolean>;
+  checkForUpdate?(): Promise<UpdateInfo>;
+  getUpdateProgress?(): Promise<UpdateProgress>;
+  skipUpdateVersion?(version: string): Promise<boolean>;
+  installUpdate?(): Promise<UpdateInstallResult>;
+}
+
+export interface UpdateInfo {
+  update_available: boolean;
+  skipped: boolean;
+  current_version: string;
+  latest_version: string;
+  tag: string;
+  name: string;
+  notes: string;
+  published_at: string;
+  release_url: string;
+  asset_name: string;
+  download_url: string;
+  sums_url: string;
+  size_bytes: number;
+  platform: string;
+}
+
+export interface UpdateProgress {
+  active: boolean;
+  stage: string;
+  received: number;
+  total: number;
+  percent: number;
+  error: string | null;
+}
+
+export interface UpdateInstallResult {
+  ok: boolean;
+  verified: boolean;
+  file_path: string | null;
+  error: string | null;
 }
 
 interface TauriInternals {
@@ -503,6 +540,11 @@ export function createDefaultDaemonBridge(
       openExternalUrl: (url) => tauri.invoke<boolean>("daemon_open_external_url", { url }),
       openDownloadedFile: (savedPath, revealInFolder) =>
         tauri.invoke<boolean>("daemon_open_downloaded_file", { savedPath, revealInFolder }),
+      checkForUpdate: () => tauri.invoke<UpdateInfo>("daemon_check_update"),
+      getUpdateProgress: () => tauri.invoke<UpdateProgress>("daemon_get_update_progress"),
+      skipUpdateVersion: (version) =>
+        tauri.invoke<boolean>("daemon_skip_update_version", { version }),
+      installUpdate: () => tauri.invoke<UpdateInstallResult>("daemon_install_update"),
     };
   }
 
@@ -566,7 +608,7 @@ export function createDefaultDaemonBridge(
   return {
     async getStatus() {
       return {
-        app_version: "6.4.1",
+        app_version: "6.5.0",
         platform: "desktop",
         protocol_version: 2,
         device_id: "0123456789abcdef",

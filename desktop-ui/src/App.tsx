@@ -8,6 +8,7 @@ import {
 } from "react";
 import { InlinePhoneScreen } from "./components/InlinePhoneScreen";
 import { FeedbackModal, PrivacyLegalModal } from "./components/FeedbackAndPrivacyModals";
+import { UpdateModal } from "./components/UpdateModal";
 import { type Locale, detectDefaultLocale, getMessages } from "./i18n/messages";
 import {
   type AppEntry,
@@ -21,6 +22,7 @@ import {
   type StreamSessionInfo,
   type SystemThemePalette,
   type TransferNotice,
+  type UpdateInfo,
   createDefaultDaemonBridge,
 } from "./ipc/bridge";
 
@@ -161,6 +163,7 @@ export function App({ initialLocale, bridge }: AppProps) {
   const [draftAnalyticsChecked, setDraftAnalyticsChecked] = useState(false);
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
   const [transferNotice, setTransferNotice] = useState<TransferNotice | null>(null);
   const lastSeenTransferSeqRef = useRef<number>(0);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -260,6 +263,31 @@ export function App({ initialLocale, bridge }: AppProps) {
     });
     return () => {
       active = false;
+    };
+  }, [activeBridge]);
+
+  // Automatic GitHub Releases update check (3.5s after startup + every 6h, matching Aura's popup)
+  useEffect(() => {
+    if (typeof activeBridge.checkForUpdate !== "function") {
+      return undefined;
+    }
+    let cancelled = false;
+    const runCheck = async () => {
+      try {
+        const info = await activeBridge.checkForUpdate!();
+        if (!cancelled && info.update_available && !info.skipped) {
+          setAvailableUpdate(info);
+        }
+      } catch {
+        // Ignore offline / rate-limited GitHub check silently
+      }
+    };
+    const initialTimer = window.setTimeout(() => void runCheck(), 3500);
+    const repeatTimer = window.setInterval(() => void runCheck(), 6 * 3600 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(initialTimer);
+      window.clearInterval(repeatTimer);
     };
   }, [activeBridge]);
 
@@ -2006,6 +2034,28 @@ export function App({ initialLocale, bridge }: AppProps) {
                       <button
                         type="button"
                         className="subtle-btn"
+                        onClick={async () => {
+                          setQuickOpen(false);
+                          if (typeof activeBridge.checkForUpdate !== "function") return;
+                          try {
+                            const info = await activeBridge.checkForUpdate();
+                            if (info.update_available) {
+                              setAvailableUpdate(info);
+                            } else {
+                              setBannerText(`gbridge v${info.current_version} is up to date.`);
+                            }
+                          } catch (err) {
+                            setBannerText(
+                              err instanceof Error ? err.message : "Update check failed.",
+                            );
+                          }
+                        }}
+                      >
+                        Check for updates
+                      </button>
+                      <button
+                        type="button"
+                        className="subtle-btn"
                         onClick={() => void handleMinimizeWindow()}
                       >
                         {msg.quickHideWindow}
@@ -2195,6 +2245,18 @@ export function App({ initialLocale, bridge }: AppProps) {
               msg={msg}
               legalBaseUrl={privacyConsent.legal_base_url}
               onClose={() => setLegalModalOpen(false)}
+            />
+          )}
+
+          {availableUpdate && (
+            <UpdateModal
+              info={availableUpdate}
+              bridge={activeBridge}
+              onLater={() => setAvailableUpdate(null)}
+              onSkip={(version) => {
+                void activeBridge.skipUpdateVersion?.(version);
+                setAvailableUpdate(null);
+              }}
             />
           )}
         </div>

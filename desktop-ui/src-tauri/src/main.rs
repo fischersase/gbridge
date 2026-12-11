@@ -7,6 +7,7 @@ mod lan_stream;
 mod screenshot_sync;
 mod telemetry;
 mod theme_sync;
+mod updater;
 mod win_native_audio_mic;
 
 use std::io::{Read, Write};
@@ -165,6 +166,7 @@ struct AppState {
     theme: Arc<Mutex<SystemThemePalette>>,
     placement: Arc<Mutex<win_native_audio_mic::WindowPlacementMemory>>,
     native_audio_mic: Arc<win_native_audio_mic::NativeWinAudioMicController>,
+    updater: Arc<updater::UpdaterState>,
     tokio_rt: Arc<tokio::runtime::Runtime>,
 }
 
@@ -2022,6 +2024,119 @@ async fn daemon_submit_feedback(
     Ok(res)
 }
 
+#[tauri::command]
+async fn daemon_check_update(state: State<'_, AppState>) -> Result<updater::UpdateInfo, String> {
+    let cur = env!("CARGO_PKG_VERSION").to_owned();
+    let info = state
+        .tokio_rt
+        .spawn(async move { updater::check_for_update(&cur).await })
+        .await
+        .map_err(|e| format!("Update check task failed: {e}"))??;
+    if let Ok(mut g) = state.updater.pending.lock() {
+        *g = Some(info.clone());
+    }
+    Ok(info)
+}
+
+#[tauri::command]
+fn daemon_get_update_progress(state: State<'_, AppState>) -> updater::UpdateProgress {
+    state
+        .updater
+        .progress
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn daemon_skip_update_version(version: String) -> bool {
+    updater::save_skipped_version(&version);
+    true
+}
+
+#[tauri::command]
+async fn daemon_install_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<updater::UpdateInstallResult, String> {
+    let info = state
+        .updater
+        .pending
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .ok_or_else(|| "No pending update metadata available.".to_owned())?;
+    if info.download_url.is_empty() {
+        return Ok(updater::UpdateInstallResult {
+            ok: false,
+            verified: false,
+            file_path: None,
+            error: Some("No matching installer asset found in this GitHub Release.".to_owned()),
+        });
+    }
+
+    let progress = Arc::clone(&state.updater.progress);
+    let download_res = state
+        .tokio_rt
+        .spawn(async move { updater::download_and_verify(&info, &progress).await })
+        .await
+        .map_err(|e| format!("Update download task failed: {e}"))?;
+
+    match download_res {
+        Ok((file_path, verified)) => {
+            let path_str = file_path.to_string_lossy().to_string();
+            #[cfg(windows)]
+            {
+                let mut cmd = Command::new("cmd.exe");
+                cmd.args(["/C", "start", "", &path_str]);
+                configure_hidden_cmd(&mut cmd);
+                if let Err(err) = cmd.spawn() {
+                    return Ok(updater::UpdateInstallResult {
+                        ok: false,
+                        verified,
+                        file_path: Some(path_str),
+                        error: Some(format!("Failed to launch installer: {err}")),
+                    });
+                }
+                let exit_app = app.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(450));
+                    exit_app.exit(0);
+                });
+                Ok(updater::UpdateInstallResult {
+                    ok: true,
+                    verified,
+                    file_path: Some(path_str),
+                    error: None,
+                })
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = app;
+                let _ = open_or_reveal_downloaded_file(&path_str, true);
+                Ok(updater::UpdateInstallResult {
+                    ok: true,
+                    verified,
+                    file_path: Some(path_str),
+                    error: None,
+                })
+            }
+        }
+        Err(err) => {
+            if let Ok(mut g) = state.updater.progress.lock() {
+                g.active = false;
+                g.error = Some(err.clone());
+            }
+            Ok(updater::UpdateInstallResult {
+                ok: false,
+                verified: false,
+                file_path: None,
+                error: Some(err),
+            })
+        }
+    }
+}
+
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         if !WINDOW_POSITIONED_ONCE.swap(true, Ordering::Relaxed) {
@@ -2397,6 +2512,7 @@ fn main() {
     ));
     let placement_for_setup = Arc::clone(&placement_state);
     let native_audio_mic = Arc::new(win_native_audio_mic::NativeWinAudioMicController::new());
+    let updater_state = Arc::new(updater::UpdaterState::default());
 
     tauri::Builder::default()
         .manage(AppState {
@@ -2407,6 +2523,7 @@ fn main() {
             theme: theme_state,
             placement: placement_state,
             native_audio_mic,
+            updater: updater_state,
             tokio_rt,
         })
         .on_window_event(|window, event| match event {
@@ -2604,6 +2721,10 @@ fn main() {
             daemon_stream_media_control,
             daemon_open_external_url,
             daemon_open_downloaded_file,
+            daemon_check_update,
+            daemon_get_update_progress,
+            daemon_skip_update_version,
+            daemon_install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running gbridge desktop application");
