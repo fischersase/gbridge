@@ -18,18 +18,45 @@ pub enum FullscreenTransition {
     ExitToPortrait(Option<(i32, i32)>),
 }
 
-/// Remembers the user's exact portrait `(x, y)` outer window position before switching into
-/// floating landscape or true monitor fullscreen so returning to portrait never leaves the phone
-/// frame shifted to the left edge of the wider landscape window.
+/// Remembers the user's exact launcher & portrait `(x, y)` outer window position before switching
+/// into ANY phone app stream (portrait, floating landscape, or true monitor fullscreen) so closing
+/// an app or returning to portrait ALWAYS restores the window pixel-for-pixel where the user put it.
 #[derive(Debug, Default)]
 pub struct WindowPlacementMemory {
     mode: Option<WindowLayoutMode>,
+    in_stream: bool,
+    saved_launcher_pos: Option<(i32, i32)>,
     saved_portrait_pos: Option<(i32, i32)>,
 }
 
 impl WindowPlacementMemory {
     pub fn is_true_fullscreen(&self) -> bool {
         matches!(self.mode, Some(WindowLayoutMode::TrueFullscreen { .. }))
+    }
+
+    /// Snapshots the user's manual Standard Launcher `(x, y)` position the first time any phone
+    /// app stream starts (portrait OR landscape), so exiting the app restores it pixel-for-pixel.
+    pub fn record_stream_start_if_from_launcher(&mut self, current_outer_pos: Option<(i32, i32)>) {
+        if !self.in_stream {
+            if let Some(pos) = current_outer_pos {
+                self.saved_launcher_pos = Some(pos);
+            }
+            self.in_stream = true;
+        }
+    }
+
+    /// Records returning from an active app stream back to the Standard App Launcher.
+    /// Always returns `(was_true_fullscreen, exact_launcher_pos_to_restore)`.
+    pub fn on_return_to_launcher(&mut self) -> (bool, Option<(i32, i32)>) {
+        let was_fs = matches!(self.mode, Some(WindowLayoutMode::TrueFullscreen { .. }));
+        let restore_pos = self
+            .saved_launcher_pos
+            .take()
+            .or_else(|| self.saved_portrait_pos.take());
+        self.saved_portrait_pos = None;
+        self.in_stream = false;
+        self.mode = Some(WindowLayoutMode::Portrait);
+        (was_fs, restore_pos)
     }
 
     /// Records the transition into landscape (`aspect > 1.0`).
@@ -491,5 +518,16 @@ mod tests {
             FullscreenTransition::EnterFullscreen
         );
         assert_eq!(mem.on_enter_portrait(), (true, Some((1510, 200))));
+
+        // 5. Standard Launcher (user dragged to 1540, 12) -> Portrait App Stream (clamped to 1500, 50)
+        //    -> Exit App back to Launcher MUST restore exact original (1540, 12)!
+        let mut mem2 = WindowPlacementMemory::default();
+        mem2.record_stream_start_if_from_launcher(Some((1540, 12)));
+        assert_eq!(mem2.on_enter_portrait(), (false, None));
+        // Repeated stream dimension updates while streaming must NOT overwrite saved_launcher_pos
+        mem2.record_stream_start_if_from_launcher(Some((1500, 50)));
+        assert_eq!(mem2.on_return_to_launcher(), (false, Some((1540, 12))));
+        // Second return without entering a new stream does not jump
+        assert_eq!(mem2.on_return_to_launcher(), (false, None));
     }
 }
