@@ -738,4 +738,62 @@ describe("gbridge v5.0.0 Zero-Click Single-Window Phone App Frame & 1-Click Goog
       expect(screen.getByRole("button", { name: "Sign in with Google" })).toBeTruthy();
     });
   });
+
+  it("shows the Aura-style update popup when a newer GitHub Release exists and triggers direct SHA-256 verified install", async () => {
+    const base = createDefaultDaemonBridge("Google Pixel 10 Pro");
+    const installSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      verified: true,
+      file_path: "C:\\Temp\\gbridge-Setup.exe",
+      error: null,
+    });
+    const skipSpy = vi.fn().mockResolvedValue(true);
+    base.checkForUpdate = vi.fn().mockResolvedValue({
+      update_available: true,
+      skipped: false,
+      current_version: "6.4.1",
+      latest_version: "6.5.0",
+      tag: "v6.5.0",
+      name: "gbridge v6.5.0",
+      notes: "• Automatic Aura-style update popup & 1-click SHA-256 verified install",
+      published_at: "2026-12-11T10:00:00Z",
+      release_url: "https://github.com/fischersase/gbridge/releases/tag/v6.5.0",
+      asset_name: "gbridge-Setup.exe",
+      download_url:
+        "https://github.com/fischersase/gbridge/releases/download/v6.5.0/gbridge-Setup.exe",
+      sums_url: "https://github.com/fischersase/gbridge/releases/download/v6.5.0/SHA256SUMS",
+      size_bytes: 6320000,
+      platform: "win32",
+    });
+    base.installUpdate = installSpy;
+    base.skipUpdateVersion = skipSpy;
+    base.getUpdateProgress = vi.fn().mockResolvedValue({
+      active: true,
+      stage: "launching",
+      received: 6320000,
+      total: 6320000,
+      percent: 100,
+      error: null,
+    });
+
+    render(<App bridge={base} />);
+    expect(await screen.findByText("Chess.com")).toBeTruthy();
+
+    // Open Quick Actions and trigger manual check so the test doesn't wait 3.5s
+    const quickBtn = screen.getByRole("button", { name: "Toggle quick actions" });
+    fireEvent.click(quickBtn);
+    const checkBtn = await screen.findByRole("button", { name: "Check for updates" });
+    fireEvent.click(checkBtn);
+
+    expect(await screen.findByText("New gbridge version available")).toBeTruthy();
+    expect(screen.getByText(/v6\.5\.0/)).toBeTruthy();
+
+    const installBtn = screen.getByRole("button", { name: "Download & install" });
+    fireEvent.click(installBtn);
+
+    await waitFor(() => {
+      expect(installSpy).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(/Installer started/i)).toBeTruthy();
+    });
+  });
 });

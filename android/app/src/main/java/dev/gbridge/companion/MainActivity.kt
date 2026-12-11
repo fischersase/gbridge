@@ -26,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -168,6 +169,10 @@ private fun ZeroSettingsPixelScreen(bridgeDispatcher: LanBridgeDispatcher) {
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var feedbackToast by remember { mutableStateOf<String?>(null) }
     var diagnosticsErasedNotice by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<AndroidUpdateInfo?>(null) }
+    var updateInstalling by remember { mutableStateOf(false) }
+    var updateProgressPct by remember { mutableStateOf(0) }
+    var updateStatusText by remember { mutableStateOf<String?>(null) }
 
     val notifLauncher =
         rememberLauncherForActivityResult(
@@ -229,6 +234,11 @@ private fun ZeroSettingsPixelScreen(bridgeDispatcher: LanBridgeDispatcher) {
     LaunchedEffect(bridgeDispatcher) {
         scope.launch {
             PrivacyAndTelemetryManager.trackEventAsync(vault, "android_app_opened")
+        }
+        scope.launch {
+            runCatching { AppUpdateManager.checkForUpdate(vault) }.getOrNull()?.let { found ->
+                availableUpdate = found
+            }
         }
         val granted =
             ContextCompat.checkSelfPermission(
@@ -292,6 +302,97 @@ private fun ZeroSettingsPixelScreen(bridgeDispatcher: LanBridgeDispatcher) {
 
     if (showLegalDialog) {
         AndroidPrivacyLegalDialog(onDismiss = { showLegalDialog = false })
+    }
+
+    val pendingUpdate = availableUpdate
+    if (pendingUpdate != null) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!updateInstalling) {
+                    availableUpdate = null
+                    updateStatusText = null
+                }
+            },
+            title = { Text(text = "New gbridge version available") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Installed: v${pendingUpdate.currentVersion} → New: v${pendingUpdate.latestVersion}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (pendingUpdate.notes.isNotBlank()) {
+                        Text(
+                            text = pendingUpdate.notes.take(800),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (updateInstalling || !updateStatusText.isNullOrBlank()) {
+                        LinearProgressIndicator(
+                            progress = { (updateProgressPct.coerceIn(0, 100)) / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = updateStatusText ?: "Downloading…",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !updateInstalling,
+                    onClick = {
+                        updateInstalling = true
+                        updateProgressPct = 0
+                        updateStatusText = "Starting download from GitHub Releases…"
+                        scope.launch {
+                            val res =
+                                AppUpdateManager.downloadVerifyAndLaunchInstaller(
+                                    context = context,
+                                    info = pendingUpdate,
+                                    onProgress = { pct, stage ->
+                                        updateProgressPct = pct
+                                        updateStatusText = stage
+                                    },
+                                )
+                            updateInstalling = false
+                            if (res.isSuccess) {
+                                availableUpdate = null
+                                updateStatusText = null
+                            } else {
+                                updateStatusText = res.exceptionOrNull()?.message ?: "Update failed."
+                            }
+                        }
+                    },
+                ) {
+                    Text(text = "Download & install")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        enabled = !updateInstalling,
+                        onClick = {
+                            AppUpdateManager.saveSkippedVersion(vault, pendingUpdate.latestVersion)
+                            availableUpdate = null
+                            updateStatusText = null
+                        },
+                    ) {
+                        Text(text = "Skip")
+                    }
+                    TextButton(
+                        enabled = !updateInstalling,
+                        onClick = {
+                            availableUpdate = null
+                            updateStatusText = null
+                        },
+                    ) {
+                        Text(text = "Later")
+                    }
+                }
+            },
+        )
     }
 
     if (showFeedbackDialog) {
