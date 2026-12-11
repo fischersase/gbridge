@@ -42,11 +42,58 @@ const MONOGRAM_COLORS = [
   "#c2185b",
 ];
 
-function applySystemThemeToDocument(pal: SystemThemePalette): void {
+type ThemeModePreference = "system" | "dark" | "light";
+const THEME_MODE_STORAGE_KEY = "gbridge_theme_mode_v1";
+
+function loadSavedThemeMode(): ThemeModePreference {
+  if (typeof window === "undefined") return "system";
+  try {
+    const raw = window.localStorage.getItem(THEME_MODE_STORAGE_KEY);
+    if (raw === "dark" || raw === "light" || raw === "system") {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+  return "system";
+}
+
+function applySystemThemeToDocument(
+  pal: SystemThemePalette,
+  mode: ThemeModePreference = "system",
+): void {
   if (typeof document === "undefined") {
     return;
   }
   const root = document.documentElement;
+  if (mode === "light") {
+    root.style.setProperty("--gb-bg", "#f4f6fb");
+    root.style.setProperty("--gb-surface", "#ffffff");
+    root.style.setProperty("--gb-surface-hover", "#edf1f8");
+    root.style.setProperty("--gb-pill", "#e8edf6");
+    root.style.setProperty("--gb-text", "#171c26");
+    root.style.setProperty("--gb-text-muted", "#596477");
+    root.style.setProperty("--gb-accent", "#1a73e8");
+    root.style.setProperty("--gb-on-accent", "#ffffff");
+    root.style.setProperty("--gb-border", "rgba(18, 24, 36, 0.12)");
+    root.style.setProperty("--gb-tile-hover", "rgba(26, 115, 232, 0.08)");
+    root.style.colorScheme = "light";
+    return;
+  }
+  if (mode === "dark") {
+    root.style.setProperty("--gb-bg", "#1d2027");
+    root.style.setProperty("--gb-surface", "#282d37");
+    root.style.setProperty("--gb-surface-hover", "#323846");
+    root.style.setProperty("--gb-pill", "#2a2f3a");
+    root.style.setProperty("--gb-text", "#eef2f9");
+    root.style.setProperty("--gb-text-muted", "#9ea6b5");
+    root.style.setProperty("--gb-accent", pal.accent_ui_hex || "#8ab4f8");
+    root.style.setProperty("--gb-on-accent", pal.on_accent_hex || "#071e45");
+    root.style.setProperty("--gb-border", "rgba(255, 255, 255, 0.11)");
+    root.style.setProperty("--gb-tile-hover", "rgba(255, 255, 255, 0.09)");
+    root.style.colorScheme = "dark";
+    return;
+  }
   root.style.setProperty("--gb-bg", pal.bg_hex);
   root.style.setProperty("--gb-surface", pal.surface_hex);
   root.style.setProperty("--gb-surface-hover", pal.surface_hover_hex);
@@ -163,6 +210,9 @@ export function App({ initialLocale, bridge }: AppProps) {
   const [draftAnalyticsChecked, setDraftAnalyticsChecked] = useState(false);
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
   const [legalModalOpen, setLegalModalOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [themeMode, setThemeMode] = useState<ThemeModePreference>(() => loadSavedThemeMode());
+  const latestSystemThemeRef = useRef<SystemThemePalette | null>(null);
   const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
   const [transferNotice, setTransferNotice] = useState<TransferNotice | null>(null);
   const lastSeenTransferSeqRef = useRef<number>(0);
@@ -291,7 +341,7 @@ export function App({ initialLocale, bridge }: AppProps) {
     };
   }, [activeBridge]);
 
-  // Live Windows 11 Taskbar & Accent Color synchronization
+  // Live Windows 11 Taskbar & Accent Color synchronization (respecting System / Dark / Light mode)
   useEffect(() => {
     let cancelled = false;
     let lastKey = "";
@@ -299,10 +349,11 @@ export function App({ initialLocale, bridge }: AppProps) {
       try {
         const pal = await activeBridge.getSystemTheme();
         if (cancelled) return;
-        const key = `${pal.accent_hex}|${pal.bg_hex}|${pal.light_mode}`;
+        latestSystemThemeRef.current = pal;
+        const key = `${themeMode}|${pal.accent_hex}|${pal.bg_hex}|${pal.light_mode}`;
         if (key !== lastKey) {
           lastKey = key;
-          applySystemThemeToDocument(pal);
+          applySystemThemeToDocument(pal, themeMode);
         }
       } catch {
         // Keep fallback CSS palette if theme command is unavailable
@@ -314,7 +365,19 @@ export function App({ initialLocale, bridge }: AppProps) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [activeBridge]);
+  }, [activeBridge, themeMode]);
+
+  const handleSelectThemeMode = useCallback((next: ThemeModePreference) => {
+    setThemeMode(next);
+    try {
+      window.localStorage.setItem(THEME_MODE_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage write errors
+    }
+    if (latestSystemThemeRef.current) {
+      applySystemThemeToDocument(latestSystemThemeRef.current, next);
+    }
+  }, []);
 
   // Poll live connection & Drive mount state every 3s while paired
   useEffect(() => {
@@ -735,6 +798,8 @@ export function App({ initialLocale, bridge }: AppProps) {
           setFeedbackModalOpen(false);
         } else if (legalModalOpen) {
           setLegalModalOpen(false);
+        } else if (profileMenuOpen) {
+          setProfileMenuOpen(false);
         } else if (quickOpen) {
           setQuickOpen(false);
         } else {
@@ -744,7 +809,14 @@ export function App({ initialLocale, bridge }: AppProps) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeStream, feedbackModalOpen, handleMinimizeWindow, legalModalOpen, quickOpen]);
+  }, [
+    activeStream,
+    feedbackModalOpen,
+    handleMinimizeWindow,
+    legalModalOpen,
+    profileMenuOpen,
+    quickOpen,
+  ]);
 
   // Poll 1-Tap Phone Approval when manual Wi-Fi pairing was chosen
   useEffect(() => {
@@ -1353,6 +1425,39 @@ export function App({ initialLocale, bridge }: AppProps) {
                     </svg>
                   </button>
                 </>
+              )}
+              {!activeStream && (
+                <button
+                  type="button"
+                  className={`pixel-win-btn pixel-profile-btn${profileMenuOpen ? " is-active" : ""}`}
+                  aria-label="Profile & Settings"
+                  aria-expanded={profileMenuOpen}
+                  title={`Profile & Settings (gbridge v${status?.app_version || "6.5.1"})`}
+                  onClick={() => {
+                    setQuickOpen(false);
+                    setProfileMenuOpen((v) => !v);
+                  }}
+                >
+                  {googleAccount.signed_in &&
+                  (googleAccount.display_name || googleAccount.email) ? (
+                    <span className="pixel-profile-initial" aria-hidden="true">
+                      {(googleAccount.display_name || googleAccount.email || "G")
+                        .trim()
+                        .slice(0, 1)
+                        .toUpperCase()}
+                    </span>
+                  ) : (
+                    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <circle cx="6" cy="4.1" r="2" stroke="currentColor" strokeWidth="1.25" />
+                      <path
+                        d="M2.3 10.2c.5-1.9 1.9-2.9 3.7-2.9s3.2 1 3.7 2.9"
+                        stroke="currentColor"
+                        strokeWidth="1.25"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  )}
+                </button>
               )}
               {!activeStream && (pairedPeer || googleAccount.signed_in) && (
                 <button
@@ -2246,6 +2351,112 @@ export function App({ initialLocale, bridge }: AppProps) {
               legalBaseUrl={privacyConsent.legal_base_url}
               onClose={() => setLegalModalOpen(false)}
             />
+          )}
+
+          {profileMenuOpen && !activeStream && (
+            <div
+              className="pixel-profile-backdrop"
+              role="presentation"
+              onClick={() => setProfileMenuOpen(false)}
+            >
+              <div
+                className="pixel-profile-popover"
+                role="dialog"
+                aria-label="Profile & Settings"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="pixel-profile-head">
+                  <div className="pixel-profile-avatar" aria-hidden="true">
+                    {(
+                      googleAccount.display_name ||
+                      googleAccount.email ||
+                      pairedPeer?.display_name ||
+                      "G"
+                    )
+                      .trim()
+                      .slice(0, 1)
+                      .toUpperCase()}
+                  </div>
+                  <div className="pixel-profile-meta">
+                    <div className="pixel-profile-name">
+                      {googleAccount.display_name || (pairedPeer ? modelLabel : "gbridge")}
+                    </div>
+                    <div className="pixel-profile-email">
+                      {googleAccount.email || "Local Wi-Fi mode"}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pixel-profile-section">
+                  <span className="pixel-profile-label">Appearance</span>
+                  <div className="pixel-theme-segmented" role="group" aria-label="Appearance">
+                    {(["system", "dark", "light"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`pixel-theme-seg-btn${themeMode === m ? " active" : ""}`}
+                        aria-pressed={themeMode === m}
+                        onClick={() => handleSelectThemeMode(m)}
+                      >
+                        {m === "system" ? "System" : m === "dark" ? "Dark" : "Light"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="pixel-profile-actions">
+                  <button
+                    type="button"
+                    className="pixel-profile-item"
+                    onClick={async () => {
+                      setProfileMenuOpen(false);
+                      if (typeof activeBridge.checkForUpdate !== "function") return;
+                      try {
+                        const info = await activeBridge.checkForUpdate();
+                        if (info.update_available) {
+                          setAvailableUpdate(info);
+                        } else {
+                          setBannerText(`gbridge v${info.current_version} is up to date.`);
+                        }
+                      } catch (err) {
+                        setBannerText(err instanceof Error ? err.message : "Update check failed.");
+                      }
+                    }}
+                  >
+                    <span>Check for updates</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pixel-profile-item"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setLegalModalOpen(true);
+                    }}
+                  >
+                    <span>{msg.quickPrivacyPolicy}</span>
+                  </button>
+                  {(pairedPeer || googleAccount.signed_in) && (
+                    <button
+                      type="button"
+                      className="pixel-profile-item danger"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        void handleSignOut();
+                      }}
+                    >
+                      <span>{msg.headerSignOutAria}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="pixel-profile-footer">
+                  <span data-testid="profile-app-version">
+                    gbridge v{status?.app_version || "6.5.1"}
+                  </span>
+                  <span>MIT Open Source</span>
+                </div>
+              </div>
+            </div>
           )}
 
           {availableUpdate && (
