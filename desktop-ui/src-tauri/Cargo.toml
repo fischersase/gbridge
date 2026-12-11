@@ -1,6 +1,6 @@
 [package]
 name = "gbridge-desktop"
-version = "6.5.5"
+version = "6.5.6"
 description = "Native Tauri v2 Googlebook Phone App Launcher for gbridge"
 edition = "2024"
 rust-version = "1.88"
