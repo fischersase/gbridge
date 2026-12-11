@@ -796,4 +796,28 @@ describe("gbridge v5.0.0 Zero-Click Single-Window Phone App Frame & 1-Click Goog
       expect(screen.getByText(/Installer started/i)).toBeTruthy();
     });
   });
+
+  it("opens the top-right Profile & Settings popover displaying the version number and switching Dark/Light mode", async () => {
+    const base = createDefaultDaemonBridge("Google Pixel 10 Pro");
+    render(<App bridge={base} />);
+    expect(await screen.findByText("Chess.com")).toBeTruthy();
+
+    const profileBtn = screen.getByRole("button", { name: "Profile & Settings" });
+    fireEvent.click(profileBtn);
+
+    const versionPill = await screen.findByTestId("profile-app-version");
+    expect(versionPill.textContent).toMatch(/gbridge v6\.5\.1/);
+
+    const lightBtn = screen.getByRole("button", { name: "Light" });
+    fireEvent.click(lightBtn);
+    await waitFor(() => {
+      expect(document.documentElement.style.colorScheme).toBe("light");
+    });
+
+    const darkBtn = screen.getByRole("button", { name: "Dark" });
+    fireEvent.click(darkBtn);
+    await waitFor(() => {
+      expect(document.documentElement.style.colorScheme).toBe("dark");
+    });
+  });
 });
