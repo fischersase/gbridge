@@ -1850,7 +1850,7 @@ fn fit_pixel_window_to_monitor(
         keep_window_within_monitor_bounds(window);
     } else {
         let (was_fs, restore_pos) = placement
-            .and_then(|pm| pm.lock().ok().map(|mut g| g.on_enter_portrait()))
+            .and_then(|pm| pm.lock().ok().map(|mut g| g.on_return_to_launcher()))
             .unwrap_or((false, None));
         if was_fs {
             let _ = window.set_fullscreen(false);
@@ -1860,14 +1860,14 @@ fn fit_pixel_window_to_monitor(
         if let Some((px, py)) = restore_pos {
             let _ = window.set_position(tauri::PhysicalPosition::new(px, py));
         }
-        keep_window_within_monitor_bounds(window);
+        keep_window_within_monitor_bounds_exact(window);
     }
 }
 
 /// Snaps the outer `gbridge` window to the exact pixel aspect ratio (`video_w / video_h`, e.g.
 /// `9:20` = `0.45` on Google Pixel 10 Pro) of the live streamed phone display so the inner OLED
 /// app canvas fills 100% edge-to-edge with **0 px black sidebars or letterbox bars**, while
-/// preserving and restoring the user's exact portrait `(x, y)` position across landscape/fullscreen.
+/// preserving and restoring the user's exact launcher & portrait `(x, y)` position across streams.
 fn fit_pixel_window_for_stream(
     window: &tauri::WebviewWindow,
     video_w: u32,
@@ -1876,6 +1876,11 @@ fn fit_pixel_window_for_stream(
 ) {
     let is_landscape = video_w > video_h;
     let cur_pos = window.outer_position().ok().map(|p| (p.x, p.y));
+    if let Some(pm) = placement
+        && let Ok(mut g) = pm.lock()
+    {
+        g.record_stream_start_if_from_launcher(cur_pos);
+    }
     if is_landscape {
         if let Some(pm) = placement
             && pm
@@ -1900,7 +1905,28 @@ fn fit_pixel_window_for_stream(
         if let Some((px, py)) = restore_pos {
             let _ = window.set_position(tauri::PhysicalPosition::new(px, py));
         }
-        keep_window_within_monitor_bounds(window);
+        keep_window_within_monitor_bounds_exact(window);
+    }
+}
+
+/// Only clamps if the window would literally hang outside the physical monitor rectangle (`pad = 0`),
+/// so user-chosen positions near screen edges or taskbar are preserved pixel-for-pixel.
+fn keep_window_within_monitor_bounds_exact(window: &tauri::WebviewWindow) {
+    if let Ok(Some(monitor)) = window.current_monitor()
+        && let Ok(size) = window.outer_size()
+        && let Ok(pos) = window.outer_position()
+    {
+        let m_pos = monitor.position();
+        let m_size = monitor.size();
+        let min_x = m_pos.x;
+        let max_x = (m_pos.x + m_size.width as i32 - size.width as i32).max(min_x);
+        let min_y = m_pos.y;
+        let max_y = (m_pos.y + m_size.height as i32 - size.height as i32).max(min_y);
+        let clamped_x = pos.x.clamp(min_x, max_x);
+        let clamped_y = pos.y.clamp(min_y, max_y);
+        if clamped_x != pos.x || clamped_y != pos.y {
+            let _ = window.set_position(tauri::PhysicalPosition::new(clamped_x, clamped_y));
+        }
     }
 }
 
