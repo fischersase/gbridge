@@ -38,3 +38,23 @@ Description: Local Google Pixel continuity for Linux and Windows
  Virtual Phone Drive (FUSE3), 60 Hz Phone App Streaming, Universal Clipboard,
  2-way Screenshot Sync, and Google Account Auto-Pairing.
 
+Package: gbridge
+Version: 7.0.2
+Architecture: amd64
+Maintainer: gbridge contributors <maintainers@gbridge.invalid>
+Installed-Size: 42848
+Depends: libc6, libwebkit2gtk-4.1-0, libgtk-3-0t64 | libgtk-3-0, libayatana-appindicator3-1 | libappindicator3-1
+Recommends: fuse3
+Filename: pool/main/g/gbridge/gbridge_7.0.2_amd64.deb
+Size: 8912918
+MD5sum: 96587ff2c3b294cf8b2f349022c5b2a9
+SHA1: 5ff8d3866225fb9607976f41ba35e97b1f3ac58c
+SHA256: e867c6851f6f41b2379ca8db9ea1d435a27d3fc9716d8f48239cd9061ba36083
+Section: utils
+Priority: optional
+Homepage: https://github.com/fischersase/gbridge
+Description: Local Google Pixel continuity for Linux and Windows
+ End-to-end encrypted QUIC/mTLS 1.3 desktop app, daemon, and CLI providing
+ Virtual Phone Drive (FUSE3), 60 Hz Phone App Streaming, Universal Clipboard,
+ 2-way Screenshot Sync, and Google Account Auto-Pairing.
+
