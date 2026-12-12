@@ -1486,7 +1486,7 @@ export function App({ initialLocale, bridge }: AppProps) {
                   className={`pixel-win-btn pixel-profile-btn${profileMenuOpen ? " is-active" : ""}`}
                   aria-label="Profile & Settings"
                   aria-expanded={profileMenuOpen}
-                  title={`Profile & Settings (gbridge v${status?.app_version || "7.0.0"})`}
+                  title={`Profile & Settings (gbridge v${status?.app_version || "7.0.2"})`}
                   onClick={() => {
                     setQuickOpen(false);
                     setProfileMenuOpen((v) => !v);
@@ -2516,7 +2516,7 @@ export function App({ initialLocale, bridge }: AppProps) {
 
                 <div className="pixel-profile-footer">
                   <span data-testid="profile-app-version">
-                    gbridge v{status?.app_version || "7.0.0"}
+                    gbridge v{status?.app_version || "7.0.2"}
                   </span>
                   <span>MIT Open Source</span>
                 </div>

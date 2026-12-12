@@ -30,9 +30,21 @@ body,
   width: 100%;
   height: 100%;
   background: transparent !important;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
   color: var(--gb-text);
   overflow: hidden;
   user-select: none;
+}
+
+html:focus,
+body:focus,
+#root:focus,
+.pixel-window-stage:focus,
+.pixel-device-chassis:focus,
+.pixel-oled-screen:focus {
+  outline: none !important;
 }
 
 .sr-live {
@@ -45,12 +57,15 @@ body,
   white-space: nowrap;
 }
 
-/* Transparent Outer Stage so Windows rectangular corners disappear completely */
+/* Transparent Outer Stage so Windows & Linux rectangular corners disappear completely */
 .pixel-window-stage {
   width: 100vw;
   height: 100vh;
   padding: 10px 12px 10px 10px;
   background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: none;
   display: flex;
 }
 
@@ -62,6 +77,10 @@ body,
 .pixel-window-stage.is-streaming .pixel-device-chassis {
   padding: 6px;
   border-radius: 34px;
+  /* Shadow radius (1 + 4 = 5px) stays strictly inside the 8px stage padding so it never clips into a rectangular box */
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.24),
+    0 1px 4px rgba(0, 0, 0, 0.24);
 }
 
 .pixel-oled-screen.is-streaming {
@@ -202,9 +221,10 @@ body,
     color-mix(in srgb, var(--gb-accent) 24%, #10131a) 100%
   );
   border: 1px solid color-mix(in srgb, var(--gb-accent) 36%, rgba(255, 255, 255, 0.22));
+  /* Outer shadow (2 + 6 = 8px) fades to 0% alpha well inside the 10px stage padding (0 rectangular clipping!) */
   box-shadow:
     inset 0 1px 1.5px rgba(255, 255, 255, 0.24),
-    0 4px 12px rgba(0, 0, 0, 0.36);
+    0 2px 6px rgba(0, 0, 0, 0.26);
   display: flex;
   flex-direction: column;
   transition:
