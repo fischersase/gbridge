@@ -1,7 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 mod clipboard_sync;
+mod frameless_window;
 mod google_oauth;
 mod lan_stream;
 mod screenshot_sync;
@@ -1798,10 +1799,12 @@ fn daemon_set_true_fullscreen(
         FullscreenTransition::NoOp(active) => Ok(active),
         FullscreenTransition::EnterFullscreen => {
             let _ = w.set_fullscreen(true);
+            frameless_window::enforce_frameless_window(&w, true);
             Ok(true)
         }
         FullscreenTransition::ExitToFloatingLandscape => {
             let _ = w.set_fullscreen(false);
+            frameless_window::enforce_frameless_window(&w, false);
             let vw = width.unwrap_or(1280).max(240);
             let vh = height.unwrap_or(576).max(240);
             let (lw, lh) = if vw > vh { (vw, vh) } else { (vh, vw) };
@@ -1812,6 +1815,7 @@ fn daemon_set_true_fullscreen(
         }
         FullscreenTransition::ExitToPortrait(restore_pos) => {
             let _ = w.set_fullscreen(false);
+            frameless_window::enforce_frameless_window(&w, false);
             let (target_w, target_h) = if let (Some(vw), Some(vh)) = (width, height)
                 && vw >= 120
                 && vh >= 120
@@ -2077,6 +2081,7 @@ fn fit_pixel_window_to_monitor(
         let (target_w, target_h) = compute_launcher_logical_window_size(window, true);
         let _ = window.set_size(tauri::LogicalSize::new(target_w, target_h));
         keep_window_within_monitor_bounds_for_size(window, Some((target_w, target_h)));
+        frameless_window::enforce_frameless_window(window, false);
     } else {
         let (was_fs, restore_pos) = placement
             .and_then(|pm| pm.lock().ok().map(|mut g| g.on_return_to_launcher()))
@@ -2090,6 +2095,7 @@ fn fit_pixel_window_to_monitor(
             let _ = window.set_position(tauri::PhysicalPosition::new(px, py));
         }
         keep_window_within_monitor_bounds_exact_for_size(window, Some((target_w, target_h)));
+        frameless_window::enforce_frameless_window(window, false);
     }
 }
 
@@ -2122,6 +2128,7 @@ fn fit_pixel_window_for_stream(
         let (target_w, target_h) = compute_stream_logical_window_size(window, video_w, video_h);
         let _ = window.set_size(tauri::LogicalSize::new(target_w, target_h));
         keep_window_within_monitor_bounds_for_size(window, Some((target_w, target_h)));
+        frameless_window::enforce_frameless_window(window, false);
     } else {
         let (was_fs, restore_pos) = placement
             .and_then(|pm| pm.lock().ok().map(|mut g| g.on_enter_portrait()))
@@ -2135,6 +2142,7 @@ fn fit_pixel_window_for_stream(
             let _ = window.set_position(tauri::PhysicalPosition::new(px, py));
         }
         keep_window_within_monitor_bounds_exact_for_size(window, Some((target_w, target_h)));
+        frameless_window::enforce_frameless_window(window, false);
     }
 }
 
@@ -2419,6 +2427,8 @@ fn show_main_window(app: &AppHandle) {
         }
         let _ = window.show();
         let _ = window.unminimize();
+        let is_fs = window.is_fullscreen().unwrap_or(false);
+        frameless_window::enforce_frameless_window(&window, is_fs);
         let _ = window.set_focus();
     }
 }
@@ -2861,12 +2871,19 @@ fn main() {
                     }
                 }
             }
+            tauri::WindowEvent::Focused(_) | tauri::WindowEvent::Resized(_) => {
+                if let Some(w) = window.app_handle().get_webview_window("main") {
+                    let is_fs = w.is_fullscreen().unwrap_or(false);
+                    frameless_window::enforce_frameless_window(&w, is_fs);
+                }
+            }
             _ => {}
         })
         .setup(move |app| {
             spawn_single_instance_wake_listener(app.handle().clone());
 
             if let Some(window) = app.get_webview_window("main") {
+                frameless_window::enforce_frameless_window(&window, false);
                 fit_pixel_window_to_monitor(&window, false, Some(&placement_for_setup));
                 position_popover_above_taskbar(&window);
                 WINDOW_POSITIONED_ONCE.store(true, Ordering::Relaxed);
