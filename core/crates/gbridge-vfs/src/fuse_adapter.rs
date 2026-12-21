@@ -612,6 +612,94 @@ impl Filesystem for GbridgeFuseFs {
     }
 }
 
+/// Linux `ENOTCONN` ("Transport endpoint is not connected"), returned when `stat()` hits a stale FUSE mount.
+const LINUX_ENOTCONN: i32 = 107;
+
+/// Encode a mountpoint path the same way Linux `/proc/self/mountinfo` (`mangle_path`) does.
+fn escape_mountinfo_path(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    let trimmed = if raw.len() > 1 {
+        raw.trim_end_matches('/')
+    } else {
+        raw.as_ref()
+    };
+    let mut out = String::with_capacity(trimmed.len());
+    for ch in trimmed.chars() {
+        match ch {
+            ' ' => out.push_str("\\040"),
+            '\t' => out.push_str("\\011"),
+            '\n' => out.push_str("\\012"),
+            '\\' => out.push_str("\\134"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Find the topmost filesystem type mounted at `mountpoint` from `/proc/self/mountinfo` contents.
+fn find_mountinfo_fstype<'a>(mountinfo: &'a str, mountpoint: &Path) -> Option<&'a str> {
+    let target = escape_mountinfo_path(mountpoint);
+    let mut found = None;
+    for line in mountinfo.lines() {
+        let mut fields = line.split(' ');
+        // Format: id parent major:minor root mountpoint opts [optional...] - fstype source superopts
+        let Some(mp) = fields.nth(4) else {
+            continue;
+        };
+        if mp != target {
+            continue;
+        }
+        let mut after_sep = fields.skip_while(|f| *f != "-");
+        let _sep = after_sep.next();
+        found = Some(after_sep.next().unwrap_or(""));
+    }
+    found
+}
+
+fn mounted_fstype(mountpoint: &Path) -> Option<String> {
+    let info = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+    find_mountinfo_fstype(&info, mountpoint).map(ToOwned::to_owned)
+}
+
+fn is_stale_transport_endpoint(path: &Path) -> bool {
+    matches!(
+        std::fs::symlink_metadata(path),
+        Err(ref err) if err.raw_os_error() == Some(LINUX_ENOTCONN)
+    )
+}
+
+fn force_lazy_unmount(mountpoint: &Path) {
+    let run = |program: &str, args: &[&str]| -> bool {
+        Command::new(program)
+            .args(args)
+            .arg(mountpoint)
+            .status()
+            .is_ok_and(|status| status.success())
+    };
+    if !run("fusermount3", &["-uz"]) && !run("fusermount", &["-uz"]) {
+        let _ = run("umount", &["-l"]);
+    }
+}
+
+/// Detach any leftover or broken (`ENOTCONN`) FUSE mount at `mountpoint` before remounting.
+fn cleanup_stale_mount(mountpoint: &Path) {
+    for _ in 0..3 {
+        let stale_endpoint = is_stale_transport_endpoint(mountpoint);
+        let fuse_mounted = mounted_fstype(mountpoint)
+            .is_some_and(|fs| fs == "fuse.gbridge" || fs.starts_with("fuse"));
+        if !stale_endpoint && !fuse_mounted {
+            return;
+        }
+        force_lazy_unmount(mountpoint);
+        for _ in 0..20 {
+            if !is_stale_transport_endpoint(mountpoint) && mounted_fstype(mountpoint).is_none() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    }
+}
+
 /// Active Linux FUSE3 mount handle with deterministic clean unmount + lazy fallback.
 pub struct MountedFuse {
     mountpoint: PathBuf,
@@ -621,9 +709,13 @@ pub struct MountedFuse {
 impl MountedFuse {
     /// Mount [`GbridgeFuseFs`] at `mountpoint` using multi-threaded pure-Rust FUSE3.
     ///
+    /// Automatically detaches any stale/leftover FUSE mount (e.g. `ENOTCONN` after a crash or
+    /// busy unmount on paths containing spaces like `~/Google Pixel`) before mounting.
+    ///
     /// # Errors
     /// Returns an `io::Error` if creating `mountpoint` or mounting `/dev/fuse` fails.
     pub fn mount(engine: Arc<VfsEngine>, mountpoint: &Path, fs_name: &str) -> io::Result<Self> {
+        cleanup_stale_mount(mountpoint);
         std::fs::create_dir_all(mountpoint)?;
         let mut config = Config::default();
         let mut opts = vec![
@@ -649,6 +741,13 @@ impl MountedFuse {
         })
     }
 
+    /// Returns `true` if `mountpoint` is actively mounted as FUSE and responds to `stat()`.
+    #[must_use]
+    pub fn is_mount_healthy(mountpoint: &Path) -> bool {
+        mounted_fstype(mountpoint).is_some_and(|fs| fs.starts_with("fuse"))
+            && std::fs::symlink_metadata(mountpoint).is_ok()
+    }
+
     /// Mounted directory path.
     #[must_use]
     pub fn mountpoint(&self) -> &Path {
@@ -663,14 +762,10 @@ impl MountedFuse {
     fn unmount_inner(&mut self) {
         if let Some(session) = self.session.take() {
             drop(session);
-            let target = self.mountpoint.to_string_lossy();
-            let still_mounted = std::fs::read_to_string("/proc/self/mountinfo")
-                .is_ok_and(|info| info.contains(target.as_ref()));
-            if still_mounted {
-                let _ = Command::new("fusermount3")
-                    .args(["-uz"])
-                    .arg(&self.mountpoint)
-                    .status();
+            if mounted_fstype(&self.mountpoint).is_some()
+                || is_stale_transport_endpoint(&self.mountpoint)
+            {
+                force_lazy_unmount(&self.mountpoint);
             }
         }
     }
@@ -747,5 +842,78 @@ mod tests {
         .expect("blocking fuse ops");
 
         mounted.unmount();
+    }
+
+    #[test]
+    fn mountinfo_parser_matches_octal_escaped_paths_with_spaces() {
+        let sample = "\
+3094 32 0:102 / /home/alice/Google\\040Pixel rw,nosuid,nodev,noatime shared:2612 - fuse.gbridge Google\\040Pixel\\04010\\040Pro rw,user_id=1000,group_id=1000
+3095 32 0:103 / /home/alice/GoogleDrive rw,nosuid,nodev shared:2613 - fuse.rclone gdrive: rw,user_id=1000
+";
+        assert_eq!(
+            escape_mountinfo_path(Path::new("/home/alice/Google Pixel/")),
+            "/home/alice/Google\\040Pixel"
+        );
+        assert_eq!(
+            find_mountinfo_fstype(sample, Path::new("/home/alice/Google Pixel")),
+            Some("fuse.gbridge")
+        );
+        assert_eq!(
+            find_mountinfo_fstype(sample, Path::new("/home/alice/Google Pixel/")),
+            Some("fuse.gbridge")
+        );
+        assert_eq!(
+            find_mountinfo_fstype(sample, Path::new("/home/alice/GoogleDrive")),
+            Some("fuse.rclone")
+        );
+        assert_eq!(
+            find_mountinfo_fstype(sample, Path::new("/home/alice/Other")),
+            None
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn live_fuse3_mount_recovers_existing_mount_on_path_with_spaces() {
+        if !Path::new("/dev/fuse").exists() {
+            return;
+        }
+        let backing = tempfile::tempdir().expect("backing");
+        let mount_parent = tempfile::tempdir().expect("mount_parent");
+        let mount_path = mount_parent.path().join("Google Pixel");
+        fs::create_dir_all(backing.path().join("Documents")).expect("mkdir docs");
+        fs::write(backing.path().join("Documents/hello.txt"), b"ok").expect("write hello");
+
+        let make_engine = || {
+            let backend =
+                Arc::new(LocalSandboxBackend::new(backing.path(), "Google Pixel").expect("be"));
+            VfsEngine::new(
+                backend,
+                &tokio::runtime::Handle::current(),
+                VfsEngineConfig::default(),
+            )
+        };
+
+        let Ok(first) = MountedFuse::mount(make_engine(), &mount_path, "Google Pixel 10 Pro")
+        else {
+            return;
+        };
+        assert!(MountedFuse::is_mount_healthy(&mount_path));
+
+        // Simulate a remount while a previous FUSE mount is still attached at a space-containing path.
+        let second = MountedFuse::mount(make_engine(), &mount_path, "Google Pixel 10 Pro")
+            .expect("remount over existing fuse mount must recover cleanly");
+        assert!(MountedFuse::is_mount_healthy(&mount_path));
+
+        let mp = mount_path.clone();
+        tokio::task::spawn_blocking(move || {
+            let content = fs::read(mp.join("Documents/hello.txt")).expect("read via remount");
+            assert_eq!(content, b"ok");
+        })
+        .await
+        .expect("blocking read");
+
+        second.unmount();
+        drop(first);
+        assert!(!MountedFuse::is_mount_healthy(&mount_path));
     }
 }
