@@ -798,10 +798,15 @@ impl DaemonState {
             .map_err(|_| "drive state lock poisoned".to_owned())?;
 
         // Prevent concurrent background mount tasks from unmounting and tearing down an already
-        // active `P:` drive right after another background task finished mounting it.
+        // active `P:` / FUSE drive right after another background task finished mounting it.
         if guard.mounted && preferred_mount.is_none() {
             let next_label = sanitize_mount_label(phone_model_label);
-            if guard.volume_label == next_label {
+            #[cfg(target_os = "linux")]
+            let mount_healthy =
+                gbridge_vfs::MountedFuse::is_mount_healthy(std::path::Path::new(&guard.mount_point));
+            #[cfg(not(target_os = "linux"))]
+            let mount_healthy = true;
+            if guard.volume_label == next_label && mount_healthy {
                 return Ok(guard.snapshot());
             }
         }
