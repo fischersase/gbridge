@@ -37,7 +37,7 @@ gbridge-qshare = { version = "0.1.0", path = "crates/gbridge-qshare" }
 gbridge-daemon = { version = "0.1.0", path = "crates/gbridge-daemon" }
 base64 = "0.22"
 lru = "0.19"
-mdns-sd = { version = "0.22", default-features = false, features = ["async"] }
+mdns-sd = { version = "0.23", default-features = false, features = ["async"] }
 prost = "0.14"
 prost-build = "0.14"
 protox = "0.10"
