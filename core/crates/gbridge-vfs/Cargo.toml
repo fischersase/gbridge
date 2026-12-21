@@ -18,7 +18,7 @@ quinn = { workspace = true }
 tokio = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-fuser = "0.19"
+fuser = "0.20"
 
 [dev-dependencies]
 gbridge-crypto = { workspace = true }
